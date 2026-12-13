@@ -11,9 +11,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `BasedOnStyle` style option.
 
+### Changed
+
+- `ContinuationIndentWidth` and `ParameterPortListIndentWidth` keep the values
+  of the base style unless the configuration sets a width they derive from.
+- `OneStatementPerLine` places end keywords of design units, generate blocks,
+  generate regions, and case statements on their own lines, and splits the
+  members of generate constructs and the items of case statements.
+- `OneStatementPerLine` splits classes, functions, and tasks, and places end
+  keywords on their own lines even when the body is empty.
+- `default:` is no longer followed by a line break before a generate block.
+
 ### Removed
 
 - `CompactConditionals` configuration alias.
+
+### Fixed
+
+- Empty configuration files are accepted.
+- `--dump-config` reports invalid configuration files instead of aborting.
+- Range colons padded by `AlignConsecutivePackedDimensions` are no longer taken
+  for spaced colons under `RangeSpacing: MatchSource`.
+- Operators at the start of a line keep the space after them.
+- Block comments followed by code are no longer treated as trailing comments.
+- The space after the direction of an explicit ANSI port is kept.
+- Tokens skipped by the parser are printed verbatim instead of being dropped.
+- Packed dimensions of user-defined types are spaced like those of built-in
+  types, and selects inside dimensions are spaced as expressions.
+- No space is inserted between an opening delimiter and a packed dimension.
+- Declarations of user-defined types, and declarations whose data type follows
+  `var` or a net type, are aligned.
+- Comments before inserted line breaks stay on the current line, and line breaks
+  are no longer inserted in `slang-format off` regions.
+- Generate blocks starting on the line after a case label are indented level
+  with the label.
 
 ## [0.4.0] - 2026-10-17
 
