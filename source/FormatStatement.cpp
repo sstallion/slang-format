@@ -35,12 +35,8 @@ void FormatPrinter::handle(const BlockStatementSyntax& block) {
     depth++;
     bool firstItem{true};
     for (auto* item : block.items) {
-        const bool needsBreak = (firstItem && breakAfterBegin) ||
-                                (!firstItem && style.OneStatementPerLine && formatEnabled &&
-                                 !hasLeadingNewline(item->getFirstToken()));
-
-        if (needsBreak) {
-            forceNewline();
+        if ((firstItem && breakAfterBegin) || (!firstItem && style.OneStatementPerLine)) {
+            breakBefore(item->getFirstToken());
         }
 
         firstItem = false;
@@ -53,7 +49,7 @@ void FormatPrinter::handle(const BlockStatementSyntax& block) {
 
     depth--;
     if (breakBeforeEnd) {
-        forceNewline();
+        breakBefore(block.end);
     }
     nextIsPrimary = true;
     emitToken(block.end);
@@ -85,7 +81,7 @@ void FormatPrinter::handle(const CaseStatementSyntax& caseStmt) {
 
     emitToken(caseStmt.matchesOrInside);
 
-    visitMembers(caseStmt.items, caseStmt.endcase, nullptr);
+    visitMembers(caseStmt.items, caseStmt.endcase, nullptr, true);
 }
 
 void FormatPrinter::handle(const ConcurrentAssertionStatementSyntax& stmt) {
@@ -172,13 +168,7 @@ void FormatPrinter::handle(const DefaultCaseItemSyntax& item) {
 
     emitToken(item.colon);
 
-    if (item.clause->kind == SyntaxKind::GenerateBlock && formatEnabled) {
-        forceNewline();
-        nextIsPrimary = true;
-    }
-    else {
-        normalizeSpaceBefore(item.clause->getFirstToken(), style.SpaceAfterCaseColon, false);
-    }
+    normalizeSpaceBefore(item.clause->getFirstToken(), style.SpaceAfterCaseColon, false);
 
     visitCaseItemClause(*item.clause);
 }
@@ -536,6 +526,12 @@ bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {
 void FormatPrinter::visitCaseItemClause(const SyntaxNode& clause) {
     const bool nextLine = clause.getFirstToken() && hasLeadingNewline(clause.getFirstToken());
     if (!StatementSyntax::isKind(clause.kind) || clause.kind == SyntaxKind::EmptyStatement) {
+        // A clause on its own line, such as a generate block, starts at the indentation of the case
+        // item.
+        if (nextLine) {
+            nextIsPrimary = true;
+        }
+
         clause.visit(*this);
     }
     else if (!nextLine || style.IndentCaseItem) {

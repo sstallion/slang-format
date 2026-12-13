@@ -79,9 +79,11 @@ public:
     void handle(const slang::syntax::DistWeightSyntax& dw);
     void handle(const slang::syntax::DoWhileStatementSyntax& loop);
     void handle(const slang::syntax::ElabSystemTaskSyntax& task);
+    void handle(const slang::syntax::ElementSelectSyntax& select);
     void handle(const slang::syntax::EnumTypeSyntax& e);
     void handle(const slang::syntax::EqualsTypeClauseSyntax& clause);
     void handle(const slang::syntax::EqualsValueClauseSyntax& clause);
+    void handle(const slang::syntax::ExplicitAnsiPortSyntax& port);
     void handle(const slang::syntax::ForLoopStatementSyntax& loop);
     void handle(const slang::syntax::ForeachLoopStatementSyntax& loop);
     void handle(const slang::syntax::ForeverStatementSyntax& loop);
@@ -107,6 +109,7 @@ public:
     void handle(const slang::syntax::NamedLabelSyntax& label);
     void handle(const slang::syntax::NamedParamAssignmentSyntax& param);
     void handle(const slang::syntax::NamedPortConnectionSyntax& conn);
+    void handle(const slang::syntax::NamedTypeSyntax& type);
     void handle(const slang::syntax::NetAliasSyntax& alias);
     void handle(const slang::syntax::NetDeclarationSyntax& decl);
     void handle(const slang::syntax::NetTypeDeclarationSyntax& decl);
@@ -147,6 +150,14 @@ public:
     void handle(const slang::syntax::UserDefinedNetDeclarationSyntax& decl);
     void handle(const slang::syntax::ValueRangeExpressionSyntax& vr);
     void handle(const slang::syntax::VariableDimensionSyntax& dim);
+
+    /// Visits the dimension @p node with the packed or unpacked spacing rules selected by @p
+    /// unpacked.
+    void visitDimension(const slang::syntax::SyntaxNode& node, bool unpacked);
+
+    /// Visits the name of a user-defined type, treating its selects (e.g. `t [3:0]`) as packed
+    /// dimensions.
+    void visitTypeName(const slang::syntax::NameSyntax& name);
     void handle(const slang::syntax::WildcardPortListSyntax& p);
 
 private:
@@ -166,6 +177,8 @@ private:
     unsigned emptyLineCount = 0;
     size_t triviaSkip = 0;
     bool beforeOperator = false;
+    size_t pendingBlockComment =
+        std::string::npos; ///< Output position of a block comment that may end the line.
     bool suppressSeparator = false;
     unsigned bracketDepth = 0;
     bool inPackedDimension = false;
@@ -218,6 +231,14 @@ private:
     /// Strips trailing spaces from output and emits a newline.
     void forceNewline();
 
+    /// Starts a new line before @p tok if OneStatementPerLine is set and @p tok does not already
+    /// start one.
+    void breakBeforeOneStatementPerLine(slang::parsing::Token tok);
+
+    /// Starts a new line before @p tok unless it already starts one, keeping comments before @p tok
+    /// on the current line as trailing comments.
+    void breakBefore(slang::parsing::Token tok);
+
     /// Inserts a blank line before @p firstToken unless one already exists.
     void insertBlankLineBefore(slang::parsing::Token firstToken);
 
@@ -232,6 +253,18 @@ private:
 
     /// Emits preprocessor directive trivia.
     void emitDirectiveTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits the tokens or syntax that the parser skipped in @p t exactly as written in the source.
+    void emitSkippedTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits @p node and its trivia exactly as written in the source; see emitVerbatim(Token,
+    /// bool&) for @p reindent.
+    void emitVerbatim(const slang::syntax::SyntaxNode& node, bool& reindent);
+
+    /// Emits @p tok and its trivia exactly as written in the source. While @p reindent is true,
+    /// leading whitespace and line breaks are replaced by the current indentation, after which @p
+    /// reindent is cleared.
+    void emitVerbatim(slang::parsing::Token tok, bool& reindent);
 
     /// Returns true if the formatter is inside a dimension context.
     [[nodiscard]] bool inDimension() const;
@@ -287,8 +320,15 @@ private:
     /// Emits deferred spaces from after-token flags.
     void emitDeferredSpaces();
 
-    /// Pads output with spaces before a trailing comment.
-    void padBeforeTrailingComment();
+    /// Pads output with spaces before the trailing comment that starts at @p pos.
+    void padBeforeTrailingComment(size_t pos);
+
+    /// Resolves the pending block comment: pads it as a trailing comment if @p lineEnds, or
+    /// separates it from the token that follows it on the same line otherwise.
+    void resolvePendingBlockComment(bool lineEnds);
+
+    /// Emits the spacing before a comment that follows code on the same line.
+    void spaceBeforeComment(slang::parsing::TriviaKind kind);
 
     /// Emits a separator between tokens when necessary.
     void emitSeparator(slang::parsing::Token tok);
@@ -390,12 +430,18 @@ private:
     /// Visits a case item clause with appropriate indentation.
     void visitCaseItemClause(const slang::syntax::SyntaxNode& clause);
 
-    /// Visits members of a scoped construct.
+    /// Visits members of a scoped construct. If @p onePerLine is set, OneStatementPerLine places
+    /// each member and the end keyword on their own lines.
     template<typename ListT>
     void visitMembers(const ListT& members, slang::parsing::Token endTok,
-                      const slang::syntax::NamedBlockClauseSyntax* blockName) {
+                      const slang::syntax::NamedBlockClauseSyntax* blockName,
+                      bool onePerLine = false) {
         depth++;
         for (auto* member : members) {
+            if (onePerLine) {
+                breakBeforeOneStatementPerLine(member->getFirstToken());
+            }
+
             nextIsPrimary = true;
             member->visit(*this);
         }
@@ -404,6 +450,10 @@ private:
         emitEndTokenTrivia(endTok);
 
         depth--;
+        if (onePerLine) {
+            breakBeforeOneStatementPerLine(endTok);
+        }
+
         nextIsPrimary = true;
         emitToken(endTok);
         if (blockName != nullptr) {

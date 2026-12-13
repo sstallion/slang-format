@@ -195,14 +195,14 @@ int main(int argc, char* argv[]) {
         return EXIT_SUCCESS;
     }
 
-    if (dumpConfig.value_or(false)) {
-        auto style = noConfig.value_or(false) ? getDefaultStyle()
-                                              : loadConfig(std::filesystem::current_path());
-        std::cout << slang::format::dumpConfig(style) << "\n";
-        return EXIT_SUCCESS;
-    }
-
     try {
+        if (dumpConfig.value_or(false)) {
+            auto style = noConfig.value_or(false) ? getDefaultStyle()
+                                                  : loadConfig(std::filesystem::current_path());
+            std::cout << slang::format::dumpConfig(style) << "\n";
+            return EXIT_SUCCESS;
+        }
+
         auto files = buildFileList(positionalFiles, fileListPaths);
         if (files.empty()) {
             std::cerr << cmdLine.getHelpText(overview) << "\n";

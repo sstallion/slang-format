@@ -479,8 +479,7 @@ module tort_top #(
       32, 64: begin : g_dw_wide
         assign width_tag = 2'd2;
       end : g_dw_wide
-      default:
-      begin : g_dw_other
+      default: begin : g_dw_other
         assign width_tag = 2'd3;
       end : g_dw_other
     endcase

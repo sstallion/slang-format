@@ -28,7 +28,8 @@ struct DimContent {
     std::string_view left;
     std::string_view right;
     bool hasColon;
-    bool hasColonSpaces;
+    bool hasColonSpaces; ///< True if the colon has spaces on both sides; a space on one side only
+                         ///< is padding from alignment.
     size_t openPos;
     size_t closePos;
 };
@@ -53,7 +54,7 @@ DimContent makeDimContent(std::string_view full, size_t openPos, size_t closePos
 
     auto left = full.substr(0, colonPos);
     auto right = full.substr(colonPos + 1);
-    auto hasSpaces = left.ends_with(' ') || right.starts_with(' ');
+    auto hasSpaces = left.ends_with(' ') && right.starts_with(' ');
 
     while (left.ends_with(' ')) {
         left.remove_suffix(1);

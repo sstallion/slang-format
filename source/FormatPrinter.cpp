@@ -4,6 +4,7 @@
 #include "FormatPrinter.h"
 #include "TokenHelper.h"
 
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -21,6 +22,10 @@ using namespace slang::parsing;
 using namespace slang::syntax;
 
 namespace {
+
+bool isOpenDelimiter(char ch) {
+    return ch == '(' || ch == '[' || ch == '{';
+}
 
 bool matchesPragma(std::string_view text, std::string_view pragma) {
     auto trim = [](std::string_view s) {
@@ -235,6 +240,7 @@ size_t FormatPrinter::emitLeadingTrailingComment(Token tok) {
 }
 
 void FormatPrinter::emitRawText(std::string_view raw) {
+    resolvePendingBlockComment(false);
     output += raw;
     for (auto ch : raw) {
         if (ch == '\n') {
@@ -275,11 +281,17 @@ void FormatPrinter::emitToken(Token tok) {
         return;
     }
 
+    // Leading trivia (e.g. a line break before an operator) must not drop the operator flag, which
+    // controls the space after the operator.
+    const auto isOperator = beforeOperator;
     auto trivia = tok.trivia();
     for (size_t i = triviaSkip; i < trivia.size(); i++) {
         emitTrivia(trivia[i]);
     }
     triviaSkip = 0;
+    beforeOperator = isOperator && formatEnabled;
+
+    resolvePendingBlockComment(tok.kind == TokenKind::EndOfFile);
 
     if (!atLineStart) {
         emitDeferredSpaces();
@@ -314,7 +326,7 @@ void FormatPrinter::emitToken(Token tok) {
         normalizeBeforeClose(tok.kind);
     }
 
-    if (formatEnabled && !atLineStart && beforeOperator) {
+    if (formatEnabled && !wasLineStart && beforeOperator) {
         stripTrailingSpaces();
         if (shouldSpaceAroundOperator()) {
             output += ' ';
@@ -361,6 +373,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
         }
         else {
             emptyLineCount = 0;
+            resolvePendingBlockComment(true);
             stripTrailingSpaces();
             output += '\n';
             finalizeLine();
@@ -393,7 +406,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
             currentLineMeta.kind = LineMetadata::Kind::Comment;
         }
         else {
-            padBeforeTrailingComment();
+            spaceBeforeComment(t.kind);
         }
 
         // Indent while still in the current format state (before toggling).
@@ -408,12 +421,75 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
         return;
     }
 
-    if (t.kind == TriviaKind::Directive) {
-        emitDirectiveTrivia(t);
-        return;
+    switch (t.kind) {
+        case TriviaKind::Directive:
+            emitDirectiveTrivia(t);
+            break;
+        case TriviaKind::SkippedSyntax:
+        case TriviaKind::SkippedTokens:
+            emitSkippedTrivia(t);
+            break;
+        default:
+            output += raw;
+            break;
+    }
+}
+
+void FormatPrinter::emitSkippedTrivia(const Trivia& t) {
+    // Skipped source is emitted like a format-off region so that none of it is lost. When the
+    // printer has already started a new line, the source line break and indentation before the
+    // skipped source are replaced by the printer's indentation so that repeated runs are stable.
+    const auto saved = formatEnabled;
+    auto reindent = formatEnabled && atLineStart;
+    if (formatEnabled) {
+        // Spaces the printer added for the preceding token are replaced by the source whitespace.
+        stripTrailingSpaces();
     }
 
-    output += raw;
+    formatEnabled = false;
+    if (t.kind == TriviaKind::SkippedTokens) {
+        for (const auto tok : t.getSkippedTokens()) {
+            emitVerbatim(tok, reindent);
+        }
+    }
+    else if (const auto* node = t.syntax(); node != nullptr) {
+        emitVerbatim(*node, reindent);
+    }
+    formatEnabled = saved;
+}
+
+void FormatPrinter::emitVerbatim(const SyntaxNode& node, bool& reindent) {
+    for (size_t i = 0; i < node.getChildCount(); i++) {
+        if (const auto* child = node.childNode(i); child != nullptr) {
+            emitVerbatim(*child, reindent);
+        }
+        else if (const auto tok = node.childToken(i)) {
+            emitVerbatim(tok, reindent);
+        }
+    }
+}
+
+void FormatPrinter::emitVerbatim(Token tok, bool& reindent) {
+    const auto indent = [&] {
+        if (reindent) {
+            emitIndent();
+            reindent = false;
+        }
+    };
+
+    for (const auto& trivia : tok.trivia()) {
+        if (reindent &&
+            (trivia.kind == TriviaKind::Whitespace || trivia.kind == TriviaKind::EndOfLine)) {
+            continue;
+        }
+
+        indent();
+        emitTrivia(trivia);
+    }
+
+    indent();
+    output += tok.rawText();
+    atLineStart = false;
 }
 
 void FormatPrinter::ensureSingleSpace() {
@@ -439,6 +515,7 @@ void FormatPrinter::finalizeLine() {
 }
 
 void FormatPrinter::forceNewline() {
+    resolvePendingBlockComment(true);
     while (!output.empty() && output.back() == ' ') {
         output.pop_back();
     }
@@ -446,6 +523,28 @@ void FormatPrinter::forceNewline() {
     finalizeLine();
     lineStart = output.size();
     atLineStart = true;
+}
+
+void FormatPrinter::breakBeforeOneStatementPerLine(Token tok) {
+    if (style.OneStatementPerLine) {
+        breakBefore(tok);
+    }
+}
+
+void FormatPrinter::breakBefore(Token tok) {
+    if (!formatEnabled || atLineStart || !tok || tok.isMissing() || hasLeadingNewline(tok)) {
+        return;
+    }
+
+    // Comments before the token stay on the current line as trailing comments.
+    if (hasLeadingComment(tok)) {
+        for (const auto& t : tok.trivia()) {
+            emitTrivia(t);
+        }
+        triviaSkip = tok.trivia().size();
+    }
+
+    forceNewline();
 }
 
 bool FormatPrinter::inDimension() const {
@@ -503,7 +602,9 @@ void FormatPrinter::normalizeBeforeOpen(TokenKind kind) {
     }
 
     if (kind == TokenKind::OpenBracket && !output.empty() && output.back() != ' ') {
-        if ((inPackedDimension && style.SpaceBeforeBrackets.PackedDimensions) ||
+        // The spacing after an opening delimiter is controlled by the options of that delimiter.
+        if ((inPackedDimension && style.SpaceBeforeBrackets.PackedDimensions &&
+             !isOpenDelimiter(output.back())) ||
             (inUnpackedDimension && style.SpaceBeforeBrackets.UnpackedDimensions)) {
             output += ' ';
         }
@@ -532,17 +633,47 @@ bool FormatPrinter::outputHasBlankLine() const {
            output[output.size() - 2] == '\n';
 }
 
-void FormatPrinter::padBeforeTrailingComment() {
-    if (!formatEnabled) {
-        return;
-    }
+void FormatPrinter::padBeforeTrailingComment(size_t pos) {
     size_t existingSpaces = 0;
-    for (auto it = output.rbegin(); it != output.rend() && *it == ' '; ++it) {
+    while (existingSpaces < pos && output[pos - existingSpaces - 1] == ' ') {
         existingSpaces++;
     }
     if (existingSpaces < style.SpacesBeforeTrailingComments) {
-        output.append(style.SpacesBeforeTrailingComments - existingSpaces, ' ');
+        output.insert(pos, style.SpacesBeforeTrailingComments - existingSpaces, ' ');
     }
+}
+
+void FormatPrinter::resolvePendingBlockComment(bool lineEnds) {
+    const auto pos = std::exchange(pendingBlockComment, std::string::npos);
+    if (pos == std::string::npos) {
+        return;
+    }
+
+    if (lineEnds) {
+        padBeforeTrailingComment(pos);
+    }
+    else if (formatEnabled && !atLineStart && output.back() != ' ') {
+        output += ' ';
+    }
+}
+
+void FormatPrinter::spaceBeforeComment(TriviaKind kind) {
+    if (!formatEnabled) {
+        return;
+    }
+
+    if (kind == TriviaKind::LineComment) {
+        pendingBlockComment = std::string::npos;
+        padBeforeTrailingComment(output.size());
+        return;
+    }
+
+    // A block comment is trailing only if the line ends after it; until then, it is separated by a
+    // single space.
+    if (!output.empty() && output.back() != ' ' && !isOpenDelimiter(output.back())) {
+        output += ' ';
+    }
+    pendingBlockComment = output.size();
 }
 
 FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {

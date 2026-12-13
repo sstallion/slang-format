@@ -49,7 +49,7 @@ void FormatPrinter::handle(const CaseGenerateSyntax& cg) {
     cg.condition->visit(*this);
     emitToken(cg.closeParen);
 
-    visitMembers(cg.items, cg.endCase, nullptr);
+    visitMembers(cg.items, cg.endCase, nullptr, true);
 }
 
 void FormatPrinter::handle(const CheckerDeclarationSyntax& c) {
@@ -134,7 +134,7 @@ void FormatPrinter::handle(const FunctionDeclarationSyntax& f) {
     visitDefault(f.attributes);
     f.prototype->visit(*this);
     emitToken(f.semi);
-    visitMembers(f.items, f.end, f.endBlockName);
+    visitMembers(f.items, f.end, f.endBlockName, true);
 }
 
 void FormatPrinter::handle(const GenerateBlockSyntax& b) {
@@ -146,13 +146,13 @@ void FormatPrinter::handle(const GenerateBlockSyntax& b) {
     if (b.beginName != nullptr) {
         b.beginName->visit(*this);
     }
-    visitMembers(b.members, b.end, b.endName);
+    visitMembers(b.members, b.end, b.endName, true);
 }
 
 void FormatPrinter::handle(const GenerateRegionSyntax& r) {
     visitDefault(r.attributes);
     emitToken(r.keyword);
-    visitMembers(r.members, r.endgenerate, nullptr);
+    visitMembers(r.members, r.endgenerate, nullptr, true);
 }
 
 void FormatPrinter::handle(const HierarchyInstantiationSyntax& inst) {
@@ -240,7 +240,7 @@ void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
 
         if (style.OneStatementPerLine && formatEnabled && !hasLeadingNewline(firstToken)) {
             if (!compact) {
-                forceNewline();
+                breakBeforeOneStatementPerLine(firstToken);
             }
         }
         else if (compact && formatEnabled && !hasLeadingComment(firstToken)) {
@@ -256,6 +256,8 @@ void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
     emitEndTokenTrivia(module.endmodule);
 
     depth--;
+    breakBeforeOneStatementPerLine(module.endmodule);
+
     nextIsPrimary = true;
     emitToken(module.endmodule);
     if (module.blockName != nullptr) {
@@ -553,6 +555,11 @@ bool FormatPrinter::shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
         return true;
     }
 
+    // Case items are placed on their own lines, so the case statement spans multiple lines.
+    if (oneStatementPerLine && body.kind == SyntaxKind::CaseStatement) {
+        return true;
+    }
+
     return containsBlock(body);
 }
 
@@ -628,8 +635,8 @@ void FormatPrinter::visitProceduralBody(const StatementSyntax& stmt, BlockBreakS
     }
 
     const bool forceBreak = shouldBreakAfterProcedural(brkStyle, *body, style.OneStatementPerLine);
-    if (forceBreak && !hasLeadingNewline(body->getFirstToken())) {
-        forceNewline();
+    if (forceBreak) {
+        breakBefore(body->getFirstToken());
         nextIsPrimary = true;
     }
 

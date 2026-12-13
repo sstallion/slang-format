@@ -405,6 +405,52 @@ TEST(AlignConsecutiveDeclarations, StatementBreaksGroup) {
     // clang-format on
 }
 
+TEST(AlignConsecutiveDeclarations, UserDefinedTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutivePackedDimensions = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          t a;
+          pkg::t [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          t            a;
+          pkg::t [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignConsecutiveDeclarations, VarAndNetTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutivePackedDimensions = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          var logic a;
+          wire logic [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          var logic        a;
+          wire logic [3:0] b;
+          logic [15:0]     c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutiveTimingControls, AcrossComments) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveTimingControls = {};

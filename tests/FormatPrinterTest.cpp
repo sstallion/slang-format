@@ -709,6 +709,67 @@ TEST(RemoveEmptyLines, FormatOffVerible) {
     // clang-format on
 }
 
+TEST(SkippedTokens, KeepsTokensAtLineStart) {
+    const auto style = getDefaultStyle();
+
+    const auto expected = dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1
+            );
+          end
+        endmodule
+    )");
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1 ) ;
+          end
+        endmodule
+    )"), style), expected);
+    // clang-format on
+
+    EXPECT_EQ(reformat(expected, style), expected);
+}
+
+TEST(SkippedTokens, KeepsTokensInFormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          // slang-format off
+          assign  x =  1 ) ;
+          // slang-format on
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          // slang-format off
+          assign  x =  1 ) ;
+          // slang-format on
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SkippedTokens, KeepsTokensInLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo (input .a(x), output logic .b   (y));
+          logic x, y;
+        endmodule
+    )"), style), dedent(R"(
+        module foo (input .a(x), output logic .b   (y));
+          logic x, y;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(SpaceAfterBrackets, Collapses) {
     auto style = getDefaultStyle();
     style.SpaceAfterBrackets.PackedDimensions = true;
@@ -1202,6 +1263,48 @@ TEST(SpaceAroundOperators, Inserts) {
     // clang-format on
 }
 
+TEST(SpaceAroundOperators, InsertsAfterBreak) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          assign x = a
+            +b;
+          assign y = a ? b
+            :c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x = a
+              + b;
+          assign y = a ? b
+              : c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceAroundOperators, InsertsAfterComment) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          assign x = a // comment
+            +b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x = a  // comment
+              + b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(SpaceAroundOperators, InsertsDeclarator) {
     auto style = getDefaultStyle();
     style.SpaceAroundOperators = true;
@@ -1260,6 +1363,25 @@ TEST(SpaceAroundOperators, Removes) {
     )"), style), dedent(R"(
         module foo;
           assign y=a?b:c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceAroundOperators, RemovesAfterBreak) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          assign x = a
+            + b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x=a
+              +b;
         endmodule
     )"));
     // clang-format on
@@ -1336,6 +1458,44 @@ TEST(SpaceBeforeBrackets, IgnoresExpressions) {
           initial begin
             x = data[i];
           end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceBeforeBrackets, IgnoresNestedSelects) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          logic [W[0]:0] a;
+          logic [7:0] b[N[1]];
+          t [W[0]:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [W[0]:0] a;
+          logic [7:0] b[N[1]];
+          t [W[0]:0] c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceBeforeBrackets, IgnoresOpenDelimiters) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          function automatic f( [3:0] p, [1:0] q);
+          endfunction
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          function automatic f([3:0] p, [1:0] q);
+          endfunction
         endmodule
     )"));
     // clang-format on
@@ -1424,6 +1584,28 @@ TEST(SpaceBeforeBrackets, UnpackedDimensions) {
     // clang-format on
 }
 
+TEST(SpaceBeforeBrackets, UserDefinedType) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutivePackedDimensions = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          t[3:0]a;
+          pkg::t[3:0][1:0]b;
+          t[7:0]c[3:0];
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          t [3:0] a;
+          pkg::t [3:0] [1:0] b;
+          t [7:0] c[3:0];
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(SpacesBeforeTrailingComments, BlockComment) {
     const auto style = getDefaultStyle();
 
@@ -1435,6 +1617,22 @@ TEST(SpacesBeforeTrailingComments, BlockComment) {
     )"), style), dedent(R"(
         module foo;
           assign x = 1;  /* comment */
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpacesBeforeTrailingComments, BlockCommentBeforeLineComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign x = 1; /* block */ // line
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x = 1; /* block */  // line
         endmodule
     )"));
     // clang-format on
@@ -1489,6 +1687,26 @@ TEST(SpacesBeforeTrailingComments, FormatOff) {
           // slang-format off
         assign x = 1; // comment
         // slang-format on
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpacesBeforeTrailingComments, IgnoresInlineBlockComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign x = a /* c */ & b;
+        logic /* c */ y;
+        assign z = (/* c */ a);
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x = a /* c */ & b;
+          logic /* c */ y;
+          assign z = (/* c */ a);
         endmodule
     )"));
     // clang-format on

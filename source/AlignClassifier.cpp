@@ -1,8 +1,8 @@
 // Copyright 2026 Steven Stallion
 // SPDX-License-Identifier: MIT
 
-#include "AlignClassifier.h"
 #include "Align.h"
+#include "AlignClassifier.h"
 #include "AlignInference.h"
 
 #include <algorithm>
@@ -120,7 +120,78 @@ size_t skipTimingControl(std::string_view line, size_t pos) {
     return pos;
 }
 
+bool isIdentifierStart(char c) {
+    return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_';
+}
+
+/// Returns the position after the possibly scoped name of a user-defined type at @p pos (e.g. `t`
+/// or `pkg::t`), or npos if the name is not followed by a packed dimension or a declared name, in
+/// which case it is the declared name itself.
+size_t skipUserTypeName(std::string_view line, size_t pos) {
+    auto end = pos;
+    while (true) {
+        auto word = extractWord(line, end);
+        if (word.empty() || !isIdentifierStart(word.front())) {
+            return npos;
+        }
+
+        end += word.size();
+        if (line.substr(end, 2) != "::") {
+            break;
+        }
+        end += 2;
+    }
+
+    auto next = skipSpaces(line, end);
+    if (next < line.size() && (line[next] == '[' || isIdentifierStart(line[next]))) {
+        return end;
+    }
+    return npos;
+}
+
+/// Returns the position of the first packed dimension that follows the user-defined type name at @p
+/// pos, or npos if there is none.
+size_t findUserTypeDimPos(std::string_view line, size_t pos) {
+    auto typeEnd = skipUserTypeName(line, pos);
+    if (typeEnd == npos) {
+        return npos;
+    }
+
+    auto dimPos = skipSpaces(line, typeEnd);
+    return dimPos < line.size() && line[dimPos] == '[' ? dimPos : npos;
+}
+
+/// Returns true if @p word is `var` or a net type keyword, which may precede a data type.
+bool isKindKeyword(std::string_view word) {
+    static constexpr std::array KindKeywords{
+        std::string_view{"supply0"}, std::string_view{"supply1"}, std::string_view{"tri"},
+        std::string_view{"tri0"},    std::string_view{"tri1"},    std::string_view{"triand"},
+        std::string_view{"trior"},   std::string_view{"trireg"},  std::string_view{"uwire"},
+        std::string_view{"var"},     std::string_view{"wand"},    std::string_view{"wire"},
+        std::string_view{"wor"},
+    };
+    return std::ranges::any_of(KindKeywords, [&](auto kw) { return kw == word; });
+}
+
+/// Returns the position of the data type that follows a `var` or net type keyword at @p pos (e.g.
+/// `logic` in `var logic`), or @p pos if there is none.
+size_t skipKindKeyword(std::string_view line, size_t pos) {
+    auto word = extractWord(line, pos);
+    if (!isKindKeyword(word)) {
+        return pos;
+    }
+
+    auto next = skipSpaces(line, pos + word.size());
+    auto nextWord = extractWord(line, next);
+    if (isTypeKeyword(nextWord) || nextWord == "signed" || nextWord == "unsigned" ||
+        skipUserTypeName(line, next) != npos) {
+        return next;
+    }
+    return pos;
+}
+
 size_t skipDirectionType(std::string_view line, size_t pos) {
+    pos = skipKindKeyword(line, pos);
     auto nextWord = extractWord(line, pos);
     if (isTypeKeyword(nextWord)) {
         return skipTypeQualifiers(line, pos + nextWord.size());
@@ -132,6 +203,10 @@ size_t skipDirectionType(std::string_view line, size_t pos) {
 
     if (pos < line.size() && line[pos] == '[') {
         return skipDimensions(line, pos);
+    }
+
+    if (auto typeEnd = skipUserTypeName(line, pos); typeEnd != npos) {
+        return skipDimensions(line, typeEnd);
     }
     return pos;
 }
@@ -255,6 +330,7 @@ bool isStatementKeyword(std::string_view word) {
 
 size_t findDimPos(std::string_view line, size_t pos, std::string_view firstWord) {
     if (isDirectionKeyword(firstWord) || isParameterKeyword(firstWord)) {
+        pos = skipKindKeyword(line, pos);
         auto nextWord = extractWord(line, pos);
         if (isTypeKeyword(nextWord)) {
             auto afterType = skipSignedness(line, pos + nextWord.size());
@@ -271,6 +347,9 @@ size_t findDimPos(std::string_view line, size_t pos, std::string_view firstWord)
         }
         else if (pos < line.size() && line[pos] == '[') {
             return pos;
+        }
+        else {
+            return findUserTypeDimPos(line, pos);
         }
     }
     else if (isTypeKeyword(firstWord)) {
@@ -377,9 +456,11 @@ LineInfo classifyLine(std::string_view line, bool formatOff) {
         dimPos = findDimPos(line, pos, firstWord);
         pos = skipDirectionType(line, pos);
     }
-    else if (isTypeKeyword(firstWord)) {
-        dimPos = findDimPos(line, indentEnd, firstWord);
-        pos = skipTypeQualifiers(line, pos + firstWord.size());
+    else if (auto typeStart = skipKindKeyword(line, indentEnd);
+             isTypeKeyword(extractWord(line, typeStart))) {
+        auto typeWord = extractWord(line, typeStart);
+        dimPos = findDimPos(line, typeStart, typeWord);
+        pos = skipTypeQualifiers(line, typeStart + typeWord.size());
     }
     else {
         auto identStart = indentEnd;
@@ -507,17 +588,18 @@ size_t findDistOperator(std::string_view line) {
 }
 
 void reclassifyAsDeclaration(std::string_view line, LineInfo& info) {
-    auto fw = extractWord(line, info.indent);
-    if (fw.empty()) {
+    auto typeStart = skipKindKeyword(line, info.indent);
+    auto typeEnd = skipUserTypeName(line, typeStart);
+    if (typeEnd == npos) {
         return;
     }
 
-    auto afterType = skipSpaces(line, info.indent + fw.size());
-    if (afterType < line.size() &&
-        (std::isalpha(static_cast<unsigned char>(line[afterType])) != 0 ||
-         line[afterType] == '_')) {
-        info.typeWidth = afterType - info.indent;
-        info.identPos = afterType;
+    auto identPos = skipSpaces(line, skipDimensions(line, typeEnd));
+    if (identPos < line.size() && isIdentifierStart(line[identPos])) {
+        info.typeWidth = identPos - info.indent;
+        info.identPos = identPos;
+        info.dimPos = findUserTypeDimPos(line, typeStart);
+        info.equalsPos = findEquals(line, identPos);
     }
 }
 
@@ -562,9 +644,11 @@ size_t trimTrailingSpaces(std::string_view line, size_t pos) {
 
 size_t findTrailingComment(std::string_view line) {
     auto inString = false;
+    auto comment = std::string_view::npos;
     for (size_t i = 0; i < line.size(); i++) {
         if (line[i] == '"' && (i == 0 || line[i - 1] != '\\')) {
             inString = !inString;
+            comment = std::string_view::npos;
             continue;
         }
 
@@ -572,13 +656,26 @@ size_t findTrailingComment(std::string_view line) {
             continue;
         }
 
-        if (line[i] == '/' && i + 1 < line.size()) {
-            if (line[i + 1] == '/' || line[i + 1] == '*') {
+        if (line[i] == '/' && i + 1 < line.size() && line[i + 1] == '/') {
+            return i;
+        }
+
+        if (line[i] == '/' && i + 1 < line.size() && line[i + 1] == '*') {
+            const auto end = line.find("*/", i + 2);
+            if (end == std::string_view::npos) {
                 return i;
             }
+
+            comment = i;
+            i = end + 1;
+            continue;
+        }
+
+        if (line[i] != ' ') {
+            comment = std::string_view::npos;
         }
     }
-    return std::string_view::npos;
+    return comment;
 }
 
 std::vector<LineInfo> classifyLines(const std::vector<std::string_view>& lines,

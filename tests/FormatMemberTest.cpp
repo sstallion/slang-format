@@ -88,6 +88,46 @@ TEST(BreakAfterAlways, AlwaysTimingControl) {
     // clang-format on
 }
 
+TEST(BreakAfterAlways, Comments) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          always_comb /* a */ begin x = 1; y = 2; end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          always_comb  /* a */
+          begin
+            x = 1;
+            y = 2;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(BreakAfterAlways, FormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          // slang-format off
+          always_comb begin x = 1; y = 2; end
+          // slang-format on
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          // slang-format off
+          always_comb begin x = 1; y = 2; end
+          // slang-format on
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(BreakAfterAlways, Never) {
     auto style = getDefaultStyle();
     style.BreakAfterAlways = BlockBreakStyle::Never;

@@ -29,6 +29,23 @@ void FormatPrinter::handle(const AnsiPortListSyntax& p) {
     emitPortListClose(p.closeParen);
 }
 
+void FormatPrinter::handle(const ExplicitAnsiPortSyntax& port) {
+    visitDefault(port.attributes);
+    emitToken(port.direction);
+    if (port.direction) {
+        normalizeSpaceBefore(port.dot, true, false);
+    }
+
+    emitToken(port.dot);
+    emitToken(port.name);
+    emitToken(port.openParen);
+    if (port.expr != nullptr) {
+        port.expr->visit(*this);
+    }
+
+    emitToken(port.closeParen);
+}
+
 void FormatPrinter::handle(const FunctionPortListSyntax& pl) {
     if (!formatEnabled || pl.ports.empty()) {
         visitDefault(pl);
