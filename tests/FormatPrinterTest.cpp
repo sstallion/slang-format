@@ -67,6 +67,36 @@ TEST(Comment, BeforeEndmodule) {
     // clang-format on
 }
 
+TEST(Comment, BlockCommentBeforeCode) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo (
+            /* c */ input a,
+            input b
+        );
+          /* d */logic [3:0] y;
+          /* e */   assign y = 0;
+          initial begin
+            /* f */ y = 1;
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo (
+            /* c */ input a,
+            input b
+        );
+          /* d */ logic [3:0] y;
+          /* e */ assign y = 0;
+          initial begin
+            /* f */ y = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(Comment, BlockCommentBeforeEndmodule) {
     const auto style = getDefaultStyle();
 
@@ -78,6 +108,24 @@ TEST(Comment, BlockCommentBeforeEndmodule) {
     )"), style), dedent(R"(
         module foo;
           /* comment */
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Comment, BlockCommentOnOwnLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          /* c */
+          logic x;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          /* c */
+          logic x;
         endmodule
     )"));
     // clang-format on

@@ -452,6 +452,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
 
         if (atLineStart) {
             currentLineMeta.kind = LineMetadata::Kind::Comment;
+            lineStartBlockComment = t.kind == TriviaKind::BlockComment;
         }
         else {
             spaceBeforeComment(t.kind);
@@ -697,6 +698,13 @@ void FormatPrinter::padBeforeTrailingComment(size_t pos) {
 }
 
 void FormatPrinter::resolvePendingBlockComment(bool lineEnds) {
+    // A block comment that starts the line is separated from code that follows it by a single
+    // space.
+    if (std::exchange(lineStartBlockComment, false) && !lineEnds && formatEnabled &&
+        output.back() != ' ') {
+        output += ' ';
+    }
+
     const auto pos = std::exchange(pendingBlockComment, std::string::npos);
     if (pos == std::string::npos) {
         return;

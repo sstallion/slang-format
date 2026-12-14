@@ -184,6 +184,7 @@ private:
     bool beforeOperator = false;
     size_t pendingBlockComment =
         std::string::npos; ///< Output position of a block comment that may end the line.
+    bool lineStartBlockComment = false; ///< True after a block comment that starts the line.
     bool suppressSeparator = false;
     unsigned bracketDepth = 0;
     bool inPackedDimension = false;
