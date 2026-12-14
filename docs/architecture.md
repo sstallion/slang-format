@@ -152,6 +152,11 @@ This separation keeps each concern in its natural abstraction: the rewrite
 passes operate on tree structure, the formatting pass operates on token
 emission.
 
+A tree returned by a rewrite does not keep its input tree alive, so every token
+a pass reuses from its input must be cloned into the new tree (e.g. with
+`Token::deepClone()`); a token copied by value still refers to the memory of
+the input tree, which is freed once the next pass runs.
+
 #### Iterative Rewriting
 
 slang's syntax rewriter imposes a constraint: it applies all registered changes
