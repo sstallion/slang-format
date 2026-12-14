@@ -509,12 +509,13 @@ void FormatPrinter::handle(const UdpInitialStmtSyntax& u) {
 
 bool FormatPrinter::shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
                                                const StatementSyntax& body,
-                                               bool oneStatementPerLine) {
+                                               bool oneStatementPerLine) const {
     if (brkStyle == BlockBreakStyle::Never) {
         return false;
     }
 
-    if (hasLeadingNewline(body.getFirstToken())) {
+    // A body produced by a macro is printed as the macro usage, regardless of its contents.
+    if (hasLeadingNewline(body.getFirstToken()) || isExpanded(body.getFirstToken())) {
         return false;
     }
 

@@ -18,6 +18,8 @@
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/syntax/SyntaxTree.h>
 #include <slang/syntax/SyntaxVisitor.h>
+#include <slang/text/SourceManager.h>
+#include <slang/util/BumpAllocator.h>
 
 namespace slang::format {
 
@@ -162,6 +164,8 @@ public:
 
 private:
     const Style& style;
+    const slang::SourceManager* sourceManager = nullptr; ///< Source manager of the printed tree.
+    slang::BumpAllocator alloc;                          ///< Storage for synthesized tokens.
     std::string output;
     std::vector<LineMetadata> lineMetadata;
     LineMetadata currentLineMeta;
@@ -174,6 +178,7 @@ private:
     bool nextIsPrimary = true;
     bool portItemNextIndent = false;
     bool formatEnabled = true;
+    bool inExpansion = false; ///< True from a macro expansion until the next token from the source.
     unsigned emptyLineCount = 0;
     size_t triviaSkip = 0;
     bool beforeOperator = false;
@@ -200,7 +205,6 @@ private:
 
     AfterTokenFlags after;
     slang::parsing::TokenKind lastTokenKind = slang::parsing::TokenKind::Unknown;
-    bool skipExpandedToken = false;
     bool skipSpacingCapture = false;
     bool spaceBeforeCloseBracePending = false;
     bool spaceBeforeCloseBracketPending = false;
@@ -253,6 +257,16 @@ private:
 
     /// Emits preprocessor directive trivia.
     void emitDirectiveTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits the macro usage in @p t as a single token, written as in the source.
+    void emitMacroUsage(const slang::parsing::Trivia& t);
+
+    /// Returns true if @p tok was produced by a macro expansion.
+    bool isExpanded(slang::parsing::Token tok) const;
+
+    /// Emits a token produced by a macro expansion. Only the macro usage, carried by the first
+    /// token of the expansion, is printed.
+    void emitExpandedToken(slang::parsing::Token tok);
 
     /// Emits the tokens or syntax that the parser skipped in @p t exactly as written in the source.
     void emitSkippedTrivia(const slang::parsing::Trivia& t);
@@ -418,9 +432,9 @@ private:
     void visitProceduralBody(const slang::syntax::StatementSyntax& stmt, BlockBreakStyle brkStyle);
 
     /// Returns true if a break should be inserted after a procedural keyword.
-    static bool shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
-                                           const slang::syntax::StatementSyntax& body,
-                                           bool oneStatementPerLine);
+    bool shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
+                                    const slang::syntax::StatementSyntax& body,
+                                    bool oneStatementPerLine) const;
 
     /// Returns true if a break should be inserted before a procedural keyword.
     static bool shouldBreakBeforeProcedural(BlockBreakStyle brkStyle,

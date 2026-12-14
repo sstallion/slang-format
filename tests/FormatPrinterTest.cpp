@@ -221,6 +221,106 @@ TEST(Directive, Include) {
     // clang-format on
 }
 
+TEST(Directive, MacroArguments) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define F(a, b) a + b
+        module foo;
+          assign y = `F(c, d) * 2;
+          assign z = (`F(c, d));
+        endmodule
+    )"), style), dedent(R"(
+        `define F(a, b) a + b
+        module foo;
+          assign y = `F(c, d) * 2;
+          assign z = (`F(c, d));
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroEmptyExpansion) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define E
+        module foo;
+          `E logic e;
+        endmodule
+    )"), style), dedent(R"(
+        `define E
+        module foo;
+          `E logic e;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroMembers) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define DECL logic a; logic b;
+        module foo;
+          `DECL
+          logic c;
+        endmodule
+    )"), style), dedent(R"(
+        `define DECL logic a; logic b;
+        module foo;
+          `DECL
+          logic c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroProceduralBody) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define BLK begin x = 1; y = 2; end
+        module foo;
+          initial `BLK
+        endmodule
+    )"), style), dedent(R"(
+        `define BLK begin x = 1; y = 2; end
+        module foo;
+          initial `BLK
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroType) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define T logic [1:0]
+        module foo (
+            input `T a,
+            input logic b
+        );
+        `T x;
+        endmodule
+    )"), style), dedent(R"(
+        `define T logic [1:0]
+        module foo (
+            input `T a,
+            input logic b
+        );
+          `T x;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(Directive, MacroUsage) {
     const auto style = getDefaultStyle();
 

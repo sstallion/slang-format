@@ -8,6 +8,7 @@
 #include <slang/parsing/LexerFacts.h>
 #include <slang/parsing/Token.h>
 #include <slang/parsing/TokenKind.h>
+#include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/text/CharInfo.h>
 #include <slang/util/Util.h>
@@ -32,8 +33,15 @@ bool hasLeadingNewline(Token tok) {
         return false;
     }
 
-    return std::ranges::any_of(tok.trivia(),
-                               [](const auto& t) { return t.kind == TriviaKind::EndOfLine; });
+    // The source trivia before a macro usage belongs to the first token of the usage.
+    return std::ranges::any_of(tok.trivia(), [](const auto& t) {
+        if (t.kind == TriviaKind::Directive && t.syntax() != nullptr &&
+            t.syntax()->kind == SyntaxKind::MacroUsage) {
+            return hasLeadingNewline(t.syntax()->getFirstToken());
+        }
+
+        return t.kind == TriviaKind::EndOfLine;
+    });
 }
 
 bool hasLeadingComment(Token tok) {
@@ -97,7 +105,8 @@ size_t leadingWhitespaceLength(Token tok) {
 }
 
 bool needsSeparator(char last, char next) {
-    return isIdentChar(last) && isIdentChar(next);
+    // A macro usage (e.g. `WIDTH) starts with a backtick.
+    return isIdentChar(last) && (isIdentChar(next) || next == '`');
 }
 
 bool needsSpaceBetween(TokenKind prev, TokenKind curr) {

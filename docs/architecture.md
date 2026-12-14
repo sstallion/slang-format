@@ -196,6 +196,16 @@ define an explicit `Preserve` value; boolean options do not offer a pass-through
 mode. Line breaks (`EndOfLine` trivia) are unaffected by whitespace
 normalization.
 
+#### Macro Usages
+
+slang expands macros during parsing, so the syntax tree holds the tokens of each
+expansion rather than the macro usage. The usage is attached as directive trivia
+to the first token of the expansion, or to the next token if the expansion is
+empty. The formatter prints the usage as written, arguments included, as if it
+were a single token, and skips every token whose location is in a macro
+expansion. No line break is inserted inside an expansion, and layout decisions
+do not depend on its contents, since neither would be visible in the output.
+
 #### Statement Breaks and Block Break Style
 
 The `OneStatementPerLine` option inserts line breaks between same-line

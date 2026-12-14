@@ -4,6 +4,7 @@
 #include "FormatPrinter.h"
 #include "TokenHelper.h"
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,6 +15,8 @@
 #include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/syntax/SyntaxTree.h>
+#include <slang/text/SourceManager.h>
+#include <slang/util/BumpAllocator.h>
 #include <slang/util/Util.h>
 
 using namespace slang;
@@ -126,7 +129,8 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     }
 
     if (node->kind == SyntaxKind::MacroUsage) {
-        skipExpandedToken = true;
+        emitMacroUsage(t);
+        return;
     }
 
     auto it = node->tokens_begin();
@@ -180,6 +184,48 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
 
     lineDepth = depth;
     atLineStart = false;
+}
+
+void FormatPrinter::emitMacroUsage(const Trivia& t) {
+    auto it = t.syntax()->tokens_begin();
+    auto end = t.syntax()->tokens_end();
+    if (it == end) {
+        return;
+    }
+
+    // The usage is printed as written, including the arguments; the trivia of its first token is
+    // the source trivia before the usage.
+    auto first = *it;
+    std::string text{first.rawText()};
+    for (it++; it != end; ++it) {
+        for (const auto& inner : (*it).trivia()) {
+            text += inner.getRawText();
+        }
+        text += (*it).rawText();
+    }
+
+    auto stored = alloc.copyFrom(std::span<const char>{text});
+    emitToken(Token{alloc, TokenKind::Identifier, first.trivia(),
+                    std::string_view{stored.data(), stored.size()}, first.location()});
+}
+
+bool FormatPrinter::isExpanded(Token tok) const {
+    return sourceManager != nullptr && sourceManager->isMacroLoc(tok.location());
+}
+
+void FormatPrinter::emitExpandedToken(Token tok) {
+    // The other trivia of an expanded token comes from the macro body.
+    for (const auto& t : tok.trivia()) {
+        if (t.kind == TriviaKind::Directive && t.syntax() != nullptr &&
+            t.syntax()->kind == SyntaxKind::MacroUsage) {
+            emitMacroUsage(t);
+        }
+    }
+
+    // State set for this token (e.g. the operator flag) must not apply to the next printed token.
+    triviaSkip = 0;
+    beforeOperator = false;
+    inExpansion = true;
 }
 
 void FormatPrinter::emitEndTokenTrivia(Token tok) {
@@ -281,6 +327,13 @@ void FormatPrinter::emitToken(Token tok) {
         return;
     }
 
+    if (isExpanded(tok)) {
+        emitExpandedToken(tok);
+        return;
+    }
+
+    inExpansion = false;
+
     // Leading trivia (e.g. a line break before an operator) must not drop the operator flag, which
     // controls the space after the operator.
     const auto isOperator = beforeOperator;
@@ -339,12 +392,7 @@ void FormatPrinter::emitToken(Token tok) {
     }
     skipSpacingCapture = false;
 
-    if (skipExpandedToken) {
-        skipExpandedToken = false;
-    }
-    else {
-        output += raw;
-    }
+    output += raw;
     lineDepth = depth;
     nextIsPrimary = false;
     emptyLineCount = 0;
@@ -515,6 +563,11 @@ void FormatPrinter::finalizeLine() {
 }
 
 void FormatPrinter::forceNewline() {
+    // The layout of an expansion is not printed, so no line break is inserted inside it.
+    if (inExpansion) {
+        return;
+    }
+
     resolvePendingBlockComment(true);
     while (!output.empty() && output.back() == ' ') {
         output.pop_back();
@@ -677,6 +730,7 @@ void FormatPrinter::spaceBeforeComment(TriviaKind kind) {
 }
 
 FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {
+    sourceManager = &tree.sourceManager();
     tree.root().visit(*this);
 
     // The EndOfFile token is not part of the visited subtree when tree.root()
