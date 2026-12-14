@@ -71,6 +71,15 @@ To generate a configuration file from the current defaults, issue:
 slang-format --dump-config > .slang-format
 ```
 
+An invalid configuration file is reported with the line and column of the
+error, the name of the option, and the expected value, and slang-format exits
+with status 1:
+
+```shell-session
+$ slang-format --dump-config
+slang-format: /path/to/.slang-format:3:14: invalid value for IndentWidth: expected an unsigned integer, got '-1'
+```
+
 See [Style Options](@ref style-options) for a complete list of supported options.
 
 ## Ignoring Files

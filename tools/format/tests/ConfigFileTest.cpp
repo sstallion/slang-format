@@ -18,6 +18,65 @@
 using namespace slang::format;
 using slang::dedent;
 
+class ConfigError : public testing::Test {
+protected:
+    /// Returns the error reported when loading a configuration file containing @p content.
+    static std::string loadError(const std::string& content) {
+        const auto loader = makeFileLoader({{"/a/.slang-format", content}});
+        try {
+            loadConfig("/a", loader);
+        }
+        catch (const std::runtime_error& e) {
+            return e.what();
+        }
+
+        return {};
+    }
+};
+
+TEST_F(ConfigError, InvalidBool) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: maybe
+    )")), "/a/.slang-format:2:12: invalid value for AlignConsecutiveDeclarations.Enabled: "
+          "expected true or false, got 'maybe'");
+    // clang-format on
+}
+
+TEST_F(ConfigError, InvalidEnum) {
+    EXPECT_EQ(loadError("RangeSpacing: [a]"),
+              "/a/.slang-format:1:15: invalid value for RangeSpacing: expected one of Always, "
+              "MatchSource, Never, Preserve, got a sequence");
+}
+
+TEST_F(ConfigError, InvalidMapping) {
+    EXPECT_EQ(loadError("SpaceBeforeParens: true"),
+              "/a/.slang-format:1:20: invalid value for SpaceBeforeParens: expected a mapping, "
+              "got 'true'");
+}
+
+TEST_F(ConfigError, InvalidString) {
+    EXPECT_EQ(loadError("OneLineFormatOffRegex: [a]"),
+              "/a/.slang-format:1:24: invalid value for OneLineFormatOffRegex: expected a string, "
+              "got a sequence");
+}
+
+TEST_F(ConfigError, InvalidUnsigned) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        # Project style
+
+        IndentWidth:   -1   # Comment
+    )")), "/a/.slang-format:3:16: invalid value for IndentWidth: expected an unsigned "
+          "integer, got '-1'");
+    // clang-format on
+}
+
+TEST_F(ConfigError, SyntaxError) {
+    EXPECT_EQ(loadError("IndentWidth: ["), "/a/.slang-format:1:1: end of sequence flow not found");
+}
+
 TEST(DumpConfig, DefaultStyle) {
     // clang-format off
     EXPECT_EQ(dumpConfig(getDefaultStyle()), dedent(R"(
