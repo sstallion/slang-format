@@ -34,6 +34,25 @@ protected:
     }
 };
 
+TEST_F(ConfigError, DuplicateNestedOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: true
+          Enabled: false
+    )")), "/a/.slang-format:3:3: duplicate option AlignConsecutiveDeclarations.Enabled");
+    // clang-format on
+}
+
+TEST_F(ConfigError, DuplicateOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        IndentWidth: 2
+        IndentWidth: 3
+    )")), "/a/.slang-format:2:1: duplicate option IndentWidth");
+    // clang-format on
+}
+
 TEST_F(ConfigError, InvalidBool) {
     // clang-format off
     EXPECT_EQ(loadError(dedent(R"(

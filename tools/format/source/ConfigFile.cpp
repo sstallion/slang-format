@@ -208,13 +208,21 @@ public:
         return name.empty() ? std::string{key} : name + "." + std::string{key};
     }
 
-    /// Throws a ConfigError for the first key that is not an option.
-    void rejectUnknownKeys() const {
+    /// Throws a ConfigError for the first key that is not an option or that repeats a previous key.
+    void checkKeys() const {
+        std::vector<std::string> seen;
         for (const auto& entry : node) {
             const auto& key = entry.first.Scalar();
             if (std::ranges::find(known, key) == known.end()) {
                 throw ConfigError(entry.first.Mark(), "unknown option " + optionName(key));
             }
+
+            // yaml-cpp keeps every entry of a mapping, but a lookup returns the first one.
+            if (std::ranges::find(seen, key) != seen.end()) {
+                throw ConfigError(entry.first.Mark(), "duplicate option " + optionName(key));
+            }
+
+            seen.push_back(key);
         }
     }
 
@@ -298,7 +306,7 @@ void parseAlignConsecutive(Mapping& parent, std::string_view key, AlignConsecuti
     parseBool(node, "PadLeft", config.PadLeft);
     parseBool(node, "PadRight", config.PadRight);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseInsertBeginEnd(Mapping& parent, std::string_view key, InsertBeginEndStyle& config) {
@@ -313,7 +321,7 @@ void parseInsertBeginEnd(Mapping& parent, std::string_view key, InsertBeginEndSt
     parseBool(node, "ControlStatements", config.ControlStatements);
     parseBool(node, "InitialStatements", config.InitialStatements);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseInsertParens(Mapping& parent, std::string_view key, InsertParensStyle& config) {
@@ -328,7 +336,7 @@ void parseInsertParens(Mapping& parent, std::string_view key, InsertParensStyle&
     parseBool(node, "ImplicitEvents", config.ImplicitEvents);
     parseBool(node, "NamedEvents", config.NamedEvents);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseSpaceAfterBrackets(Mapping& parent, std::string_view key,
@@ -342,7 +350,7 @@ void parseSpaceAfterBrackets(Mapping& parent, std::string_view key,
     parseBool(node, "PackedDimensions", config.PackedDimensions);
     parseBool(node, "UnpackedDimensions", config.UnpackedDimensions);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseSpaceAfterParens(Mapping& parent, std::string_view key, SpaceAfterParensStyle& config) {
@@ -355,7 +363,7 @@ void parseSpaceAfterParens(Mapping& parent, std::string_view key, SpaceAfterPare
     parseBool(node, "ControlStatements", config.ControlStatements);
     parseBool(node, "EventControls", config.EventControls);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseSpaceBeforeBrackets(Mapping& parent, std::string_view key,
@@ -369,7 +377,7 @@ void parseSpaceBeforeBrackets(Mapping& parent, std::string_view key,
     parseBool(node, "PackedDimensions", config.PackedDimensions);
     parseBool(node, "UnpackedDimensions", config.UnpackedDimensions);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 void parseSpaceBeforeParens(Mapping& parent, std::string_view key, SpaceBeforeParensStyle& config) {
@@ -383,7 +391,7 @@ void parseSpaceBeforeParens(Mapping& parent, std::string_view key, SpaceBeforePa
     parseBool(node, "ParameterList", config.ParameterList);
     parseBool(node, "PortList", config.PortList);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 struct AlignConsecutiveFields {
@@ -681,7 +689,7 @@ void parseConfig(const YAML::Node& document, Style& style) {
     parseEnum(node, "UnpackedDimensionBounds", style.UnpackedDimensionBounds,
               AllDimensionBoundsStyles);
 
-    node.rejectUnknownKeys();
+    node.checkKeys();
 }
 
 Style loadConfig(const std::filesystem::path& searchDir, FileLoader loader) {
