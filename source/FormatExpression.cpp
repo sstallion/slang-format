@@ -244,17 +244,25 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
     auto mode = style.AlignAfterOpenParen;
     emitToken(argList.openParen);
 
-    const auto& params = argList.parameters;
-    if (params.empty()) {
+    // A closing parenthesis that starts a line returns to the indentation of the statement.
+    auto emitCloseParen = [&] {
+        if (hasLeadingNewline(argList.closeParen)) {
+            nextIsPrimary = true;
+        }
+
         parenAlignColumn = savedAlignColumn;
         emitToken(argList.closeParen);
+    };
+
+    const auto& params = argList.parameters;
+    if (params.empty()) {
+        emitCloseParen();
         return;
     }
 
     if (mode == ParenAlignmentStyle::DontAlign || !formatEnabled || style.ColumnLimit == 0) {
         visitDefault(params);
-        parenAlignColumn = savedAlignColumn;
-        emitToken(argList.closeParen);
+        emitCloseParen();
         return;
     }
 
@@ -289,8 +297,7 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
         spaceBeforeCloseParenPending = false;
     }
 
-    parenAlignColumn = savedAlignColumn;
-    emitToken(argList.closeParen);
+    emitCloseParen();
 }
 
 } // namespace slang::format
