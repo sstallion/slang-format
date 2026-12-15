@@ -269,7 +269,7 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
         if (mode == ParenAlignmentStyle::Align) {
             parenAlignColumn = static_cast<unsigned>(output.size() - lineStart);
         }
-        else {
+        else if (!hasLeadingNewline(params[0]->getFirstToken())) {
             forceNewline();
         }
 
@@ -277,7 +277,10 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
     }
 
     if (mode == ParenAlignmentStyle::BlockIndent && !fitsOneLine) {
-        forceNewline();
+        if (!hasLeadingNewline(argList.closeParen)) {
+            forceNewline();
+        }
+
         nextIsPrimary = true;
         spaceBeforeCloseParenPending = false;
     }

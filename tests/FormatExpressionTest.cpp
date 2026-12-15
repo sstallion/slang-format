@@ -239,6 +239,32 @@ TEST(AlignAfterOpenParen, AlwaysBreakBinPacked) {
     // clang-format on
 }
 
+TEST(AlignAfterOpenParen, AlwaysBreakExistingBreaks) {
+    auto style = getDefaultStyle();
+    style.AlignAfterOpenParen = ParenAlignmentStyle::AlwaysBreak;
+    style.ColumnLimit = 40; // NOLINT
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          initial begin
+            $display(
+                "alpha", bravo, charlie, delta,
+                echo_val);
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            $display(
+                "alpha", bravo, charlie, delta,
+                echo_val);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignAfterOpenParen, AlwaysBreakFits) {
     auto style = getDefaultStyle();
     style.AlignAfterOpenParen = ParenAlignmentStyle::AlwaysBreak;
@@ -271,6 +297,34 @@ TEST(AlignAfterOpenParen, BlockIndentBinPacked) {
         module foo;
           initial begin
             $display("alpha", bravo, charlie, delta, echo_val);
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            $display(
+                "alpha", bravo, charlie, delta,
+                echo_val
+            );
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignAfterOpenParen, BlockIndentExistingBreaks) {
+    auto style = getDefaultStyle();
+    style.AlignAfterOpenParen = ParenAlignmentStyle::BlockIndent;
+    style.ColumnLimit = 40; // NOLINT
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          initial begin
+            $display(
+                "alpha", bravo, charlie, delta,
+                echo_val
+            );
           end
         endmodule
     )"), style), dedent(R"(
