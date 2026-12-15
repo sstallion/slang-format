@@ -34,6 +34,31 @@ TEST(AlignAfterOpenParen, AlignBinPacked) {
     // clang-format on
 }
 
+TEST(AlignAfterOpenParen, AlignBreakAfterOpenParen) {
+    auto style = getDefaultStyle();
+    style.AlignAfterOpenParen = ParenAlignmentStyle::Align;
+    style.ColumnLimit = 40; // NOLINT
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          initial begin
+            $display(
+              "alpha", bravo, charlie, delta, echo_val);
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            $display(
+                "alpha", bravo, charlie, delta,
+                echo_val);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignAfterOpenParen, AlignEmptyArguments) {
     auto style = getDefaultStyle();
     style.AlignAfterOpenParen = ParenAlignmentStyle::Align;

@@ -266,11 +266,15 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
         visitDefault(params);
     }
     else {
-        if (mode == ParenAlignmentStyle::Align) {
-            parenAlignColumn = static_cast<unsigned>(output.size() - lineStart);
-        }
-        else if (!hasLeadingNewline(params[0]->getFirstToken())) {
-            forceNewline();
+        // A source break after the opening parenthesis leaves no column to align to, so the
+        // arguments use the continuation indentation.
+        if (!hasLeadingNewline(params[0]->getFirstToken())) {
+            if (mode == ParenAlignmentStyle::Align) {
+                parenAlignColumn = static_cast<unsigned>(output.size() - lineStart);
+            }
+            else {
+                forceNewline();
+            }
         }
 
         emitWrappedArgs(params);

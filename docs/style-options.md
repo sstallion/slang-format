@@ -74,6 +74,10 @@ lists are affected, including function calls, system task calls, method calls,
 elaboration system tasks, and class constructors. This option has no effect when
 `ColumnLimit` is `0`.
 
+Existing line breaks in an argument list are kept. When one follows the opening
+parenthesis, there is no column to align to, so `Align` indents the arguments
+by [ContinuationIndentWidth](#continuationindentwidth).
+
 Possible values:
 
 - `Align` Continuation lines align to the column after the opening parenthesis.
