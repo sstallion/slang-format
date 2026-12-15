@@ -73,7 +73,8 @@ slang-format --dump-config > .slang-format
 
 An invalid configuration file is reported with the line and column of the
 error, the name of the option, and the expected value, and slang-format exits
-with status 1:
+with status 1. Unknown options and values are invalid, including those
+introduced by a later version of slang-format:
 
 ```shell-session
 $ slang-format --dump-config

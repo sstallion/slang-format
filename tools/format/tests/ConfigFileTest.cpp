@@ -77,6 +77,32 @@ TEST_F(ConfigError, SyntaxError) {
     EXPECT_EQ(loadError("IndentWidth: ["), "/a/.slang-format:1:1: end of sequence flow not found");
 }
 
+TEST_F(ConfigError, UnknownBasedOnStyle) {
+    EXPECT_EQ(loadError("BasedOnStyle: Unknown"),
+              "/a/.slang-format:1:15: invalid value for BasedOnStyle: expected one of Default, "
+              "got 'Unknown'");
+}
+
+TEST_F(ConfigError, UnknownEnumValue) {
+    EXPECT_EQ(loadError("RangeSpacing: Bogus"),
+              "/a/.slang-format:1:15: invalid value for RangeSpacing: expected one of Always, "
+              "MatchSource, Never, Preserve, got 'Bogus'");
+}
+
+TEST_F(ConfigError, UnknownNestedOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: true
+          NoSuchOption: true
+    )")), "/a/.slang-format:3:3: unknown option AlignConsecutiveDeclarations.NoSuchOption");
+    // clang-format on
+}
+
+TEST_F(ConfigError, UnknownOption) {
+    EXPECT_EQ(loadError("NoSuchOption: 1"), "/a/.slang-format:1:1: unknown option NoSuchOption");
+}
+
 TEST(DumpConfig, DefaultStyle) {
     // clang-format off
     EXPECT_EQ(dumpConfig(getDefaultStyle()), dedent(R"(
