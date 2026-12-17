@@ -248,7 +248,7 @@ private:
     [[nodiscard]] bool shouldCompactTimeUnits(const slang::syntax::MemberSyntax* prev,
                                               const slang::syntax::MemberSyntax* curr) const;
 
-    /// Strips trailing spaces from output and emits a newline.
+    /// Strips trailing spaces and tabs from output and emits a newline.
     void forceNewline();
 
     /// Starts a new line before @p tok if OneStatementPerLine is set and @p tok does not already
@@ -323,7 +323,7 @@ private:
     /// Normalizes whitespace before a closing bracket, brace, or paren.
     void normalizeBeforeClose(slang::parsing::TokenKind kind);
 
-    /// Strips trailing spaces from the current line.
+    /// Strips trailing spaces and tabs from the current line.
     void stripTrailingSpaces();
 
     /// Appends one space unless formatting is disabled, the output is at the start of a line, or it

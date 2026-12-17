@@ -196,6 +196,22 @@ define an explicit `Preserve` value; boolean options do not offer a pass-through
 mode. Line breaks (`EndOfLine` trivia) are unaffected by whitespace
 normalization.
 
+#### Trailing Whitespace
+
+Trailing spaces and tabs are removed from every line, with no option to keep
+them. This includes text that is otherwise printed as written: comments, macro
+usages, skipped source, and format-off regions. Trailing whitespace carries no
+meaning in SystemVerilog, except inside a triple-quoted string literal, which is
+a single token and is left untouched.
+
+Format-off regions are not an exception because their purpose is to preserve
+the user's layout choices, not to leave the source untouched byte for byte, for
+example for compatibility with a processing pipeline, which is a matter for
+command-line options. Invisible whitespace is not treated as a choice. Exempting
+format-off regions would also raise corner cases that are not worth handling,
+such as trailing whitespace on the line of the `// slang-format off` comment, or
+around a `/* slang-format off */` comment that shares its line with code.
+
 #### Macro Usages
 
 slang expands macros during parsing, so the syntax tree holds the tokens of each

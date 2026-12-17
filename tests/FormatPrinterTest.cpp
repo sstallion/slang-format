@@ -2509,6 +2509,98 @@ TEST(SpacesInParens, Removes) {
     // clang-format on
 }
 
+TEST(TrailingWhitespace, BlockComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        /* a)" " \t" R"(
+           b */
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          /* a
+           b */
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(TrailingWhitespace, FormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        // slang-format off
+        assign  x = 1;)" " \t" R"(
+        )" "\t" R"(
+        // slang-format on
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          // slang-format off
+        assign  x = 1;
+
+        // slang-format on
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(TrailingWhitespace, LineComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign x = 1; // comment)" " \t" R"(
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x = 1;  // comment
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(TrailingWhitespace, MacroUsage) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial `M(a,)" " \t" R"(
+          b);
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial `M(a,
+          b);
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(TrailingWhitespace, TripleQuotedString) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial $display("""a)" " \t" R"(
+        b""");
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial $display("""a)" " \t" R"(
+        b""");
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(WhitespaceNormalization, EscapedIdentifier) {
     const auto style = getDefaultStyle();
 

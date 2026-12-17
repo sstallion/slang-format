@@ -26,6 +26,30 @@ using namespace slang::syntax;
 
 namespace {
 
+bool isBlank(char ch) {
+    return ch == ' ' || ch == '\t';
+}
+
+/// Removes the spaces and tabs at the end of @p text.
+void trimEnd(std::string& text) {
+    while (!text.empty() && isBlank(text.back())) {
+        text.pop_back();
+    }
+}
+
+/// Returns @p text without the spaces and tabs that end each of its lines but the last.
+std::string trimLineEnds(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (auto ch : text) {
+        if (ch == '\n') {
+            trimEnd(result);
+        }
+        result += ch;
+    }
+    return result;
+}
+
 bool isOpenDelimiter(char ch) {
     return ch == '(' || ch == '[' || ch == '{';
 }
@@ -242,7 +266,10 @@ void FormatPrinter::emitMacroUsage(const Trivia& t) {
     std::string text{first.rawText()};
     for (it++; it != end; ++it) {
         for (const auto& inner : (*it).trivia()) {
-            text += inner.getRawText();
+            if (inner.kind == TriviaKind::EndOfLine) {
+                trimEnd(text);
+            }
+            text += trimLineEnds(inner.getRawText());
         }
         text += (*it).rawText();
     }
@@ -481,6 +508,8 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
                 return;
             }
 
+            // A blank line in a format-off region keeps its whitespace until here.
+            stripTrailingSpaces();
             currentLineMeta.kind = LineMetadata::Kind::Empty;
             output += '\n';
             finalizeLine();
@@ -529,7 +558,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
         if (formatEnabled && atLineStart) {
             output.append(indentWidth(), ' ');
         }
-        output += raw;
+        output += trimLineEnds(raw);
         markLineContent();
 
         formatEnabled = isOn || (formatEnabled && !isOff);
@@ -636,9 +665,7 @@ void FormatPrinter::forceNewline() {
     }
 
     resolvePendingBlockComment(true);
-    while (!output.empty() && output.back() == ' ') {
-        output.pop_back();
-    }
+    stripTrailingSpaces();
     output += '\n';
     finalizeLine();
     lineStart = output.size();
@@ -816,6 +843,9 @@ FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {
         nextIsPrimary = true;
         emitToken(tree.getMetadata().eofToken);
     }
+
+    // The last line has no line break to strip its trailing whitespace.
+    stripTrailingSpaces();
     return {.output = std::move(output), .lineMetadata = std::move(lineMetadata)};
 }
 
@@ -837,7 +867,7 @@ bool FormatPrinter::shouldSuppressBlankLine() {
 }
 
 void FormatPrinter::stripTrailingSpaces() {
-    while (output.size() > lineStart && output.back() == ' ') {
+    while (output.size() > lineStart && isBlank(output.back())) {
         output.pop_back();
     }
 }

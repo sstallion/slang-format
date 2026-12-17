@@ -57,6 +57,14 @@ logic avail;                                       // unformatted
 endmodule
 ```
 
+The pragmas preserve the layout choices made in the source; they are not a
+switch to leave a range untouched byte for byte, for example for compatibility
+with a processing pipeline. Invisible whitespace is not a layout choice, so
+disabling formatting suspends layout, not whitespace cleanup, which applies to
+the whole file:
+
+- Trailing whitespace is removed from every line.
+
 `OneLineFormatOffRegex` offers a complementary mechanism: it suppresses
 formatting on lines matching a regular expression, without requiring inline
 comments. See [OneLineFormatOffRegex](#onelineformatoffregex) for details.
