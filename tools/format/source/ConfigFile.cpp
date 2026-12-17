@@ -548,6 +548,7 @@ std::string dumpConfig(const Style& style) {
     emitInsertParens(out, style.InsertParens);
     out << YAML::Key << "LineEnding" << YAML::Value << std::string{toString(style.LineEnding)};
     out << YAML::Key << "MaxEmptyLinesToKeep" << YAML::Value << style.MaxEmptyLinesToKeep;
+    out << YAML::Key << "NewlineAtEndOfFile" << YAML::Value << style.NewlineAtEndOfFile;
     out << YAML::Key << "OneLineFormatOffRegex" << YAML::Value << style.OneLineFormatOffRegex;
     out << YAML::Key << "OneStatementPerLine" << YAML::Value << style.OneStatementPerLine;
     out << YAML::Key << "PackedDimensionBounds" << YAML::Value
@@ -667,6 +668,7 @@ void parseConfig(const YAML::Node& document, Style& style) {
     parseInsertParens(node, "InsertParens", style.InsertParens);
     parseEnum(node, "LineEnding", style.LineEnding, AllLineEndingStyles);
     parseUnsigned(node, "MaxEmptyLinesToKeep", style.MaxEmptyLinesToKeep);
+    parseBool(node, "NewlineAtEndOfFile", style.NewlineAtEndOfFile);
     parseString(node, "OneLineFormatOffRegex", style.OneLineFormatOffRegex);
     parseBool(node, "OneStatementPerLine", style.OneStatementPerLine);
     parseEnum(node, "PackedDimensionBounds", style.PackedDimensionBounds, AllDimensionBoundsStyles);

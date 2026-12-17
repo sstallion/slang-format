@@ -128,6 +128,13 @@ std::string reformat(std::string_view text, const Style& style) {
         result = applyOneLineFormatOff(result, re);
     }
 
+    if (style.NewlineAtEndOfFile && !result.empty() && result.back() != '\n') {
+        result += '\n';
+    }
+    else if (!style.NewlineAtEndOfFile && !result.empty() && result.back() == '\n') {
+        result.pop_back();
+    }
+
     if (resolved == LineEndingStyle::CRLF) {
         result = applyLineEnding(result);
     }

@@ -64,6 +64,8 @@ disabling formatting suspends layout, not whitespace cleanup, which applies to
 the whole file:
 
 - Trailing whitespace is removed from every line.
+- [NewlineAtEndOfFile](#newlineatendoffile) ends the file with a newline or
+  removes it.
 
 `OneLineFormatOffRegex` offers a complementary mechanism: it suppresses
 formatting on lines matching a regular expression, without requiring inline
@@ -905,6 +907,14 @@ Type: `unsigned`
 Maximum number of consecutive empty lines to keep. When `RemoveEmptyLines` is
 `true`, empty lines exceeding this limit will be removed. Empty lines inside a
 `// slang-format off` region are not affected.
+
+### NewlineAtEndOfFile
+
+Type: `bool`
+
+If `true`, end the output with a newline when its last line lacks one. If
+`false`, remove the newline that ends the last line. Empty output is not
+affected.
 
 ### OneLineFormatOffRegex
 

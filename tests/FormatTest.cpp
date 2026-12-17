@@ -59,6 +59,54 @@ TEST(LineEnding, LF) {
               "module foo;\n  assign x = 1;\nendmodule\n");
 }
 
+TEST(NewlineAtEndOfFile, EmptyFile) {
+    const auto style = getDefaultStyle();
+
+    EXPECT_EQ(reformat("", style), "");
+}
+
+TEST(NewlineAtEndOfFile, FormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        // slang-format off
+        module foo;
+        endmodule)"), style), dedent(R"(
+        // slang-format off
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, Inserts) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        endmodule)"), style), dedent(R"(
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, Removes) {
+    auto style = getDefaultStyle();
+    style.NewlineAtEndOfFile = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+        endmodule)"));
+    // clang-format on
+}
+
 // clang-format off
 TEST(OneLineFormatOffRegex, SkipsMatchingLine) {
     auto style = getDefaultStyle();

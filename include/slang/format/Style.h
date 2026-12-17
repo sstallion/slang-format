@@ -247,6 +247,9 @@ struct SLANG_FORMAT_EXPORT Style {
     /// Maximum number of consecutive empty lines to keep.
     unsigned MaxEmptyLinesToKeep;
 
+    /// If true, ends a non-empty output with a newline; if false, removes the newline that ends it.
+    bool NewlineAtEndOfFile;
+
     /// Disables formatting for lines matching this pattern.
     std::string OneLineFormatOffRegex;
 

@@ -201,6 +201,7 @@ TEST(DumpConfig, DefaultStyle) {
           NamedEvents: false
         LineEnding: DeriveLF
         MaxEmptyLinesToKeep: 1
+        NewlineAtEndOfFile: true
         OneLineFormatOffRegex: ""
         OneStatementPerLine: true
         PackedDimensionBounds: Preserve
@@ -281,6 +282,7 @@ TEST(DumpConfig, RoundTrip) {
     original.InsertParens.NamedEvents = true;
     original.LineEnding = LineEndingStyle::LF;
     original.MaxEmptyLinesToKeep = 3;
+    original.NewlineAtEndOfFile = false;
     original.OneLineFormatOffRegex = ".*test.*";
     original.OneStatementPerLine = false;
     original.PackedDimensionBounds = DimensionBoundsStyle::LSBFirst;
@@ -775,6 +777,12 @@ TEST(ParseConfig, MaxEmptyLinesToKeep) {
     auto style = getDefaultStyle();
     parseConfig(YAML::Load("MaxEmptyLinesToKeep: 2"), style);
     EXPECT_EQ(style.MaxEmptyLinesToKeep, 2U);
+}
+
+TEST(ParseConfig, NewlineAtEndOfFile) {
+    auto style = getDefaultStyle();
+    parseConfig(YAML::Load("NewlineAtEndOfFile: false"), style);
+    EXPECT_FALSE(style.NewlineAtEndOfFile);
 }
 
 TEST(ParseConfig, OneLineFormatOffRegex) {
