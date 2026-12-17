@@ -11,6 +11,22 @@
 using namespace slang::format;
 using slang::dedent;
 
+TEST(Comment, AfterLastMember) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        endmodule
+        // comment
+    )"), style), dedent(R"(
+        module foo;
+        endmodule
+        // comment
+    )"));
+    // clang-format on
+}
+
 TEST(Comment, BeforeEnd) {
     const auto style = getDefaultStyle();
 

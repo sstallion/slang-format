@@ -745,6 +745,9 @@ FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {
     // returns a member node (e.g. ModuleDeclarationSyntax). Emit its
     // leading trivia, which carries the final newlines from the source.
     if (tree.root().kind != SyntaxKind::CompilationUnit) {
+        // As after the members of a compilation unit, comments before the end of the file start at
+        // the top level.
+        nextIsPrimary = true;
         emitToken(tree.getMetadata().eofToken);
     }
     return {.output = std::move(output), .lineMetadata = std::move(lineMetadata)};
