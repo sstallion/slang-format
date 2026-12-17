@@ -1390,6 +1390,78 @@ TEST(FunctionDeclaration, Body) {
     // clang-format on
 }
 
+TEST(GenerateBlock, BeginOnNextLineAfterElse) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P) begin
+        assign a = 1;
+        end
+        else
+        begin
+        assign b = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P) begin
+            assign a = 1;
+          end
+          else
+          begin
+            assign b = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(GenerateBlock, BeginOnNextLineAfterFor) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        for (genvar i = 0; i < 2; i++)
+        begin : g
+        assign a[i] = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          for (genvar i = 0; i < 2; i++)
+          begin : g
+            assign a[i] = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(GenerateBlock, BeginOnNextLineAfterIf) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        begin : g
+        assign a = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+          begin : g
+            assign a = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(PropertyDeclaration, SequenceMatchItem) {
     const auto style = getDefaultStyle();
 

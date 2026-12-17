@@ -138,6 +138,9 @@ void FormatPrinter::handle(const FunctionDeclarationSyntax& f) {
 }
 
 void FormatPrinter::handle(const GenerateBlockSyntax& b) {
+    // A block that starts a line after a generate construct's header lines up with the header, as
+    // its end does.
+    nextIsPrimary = true;
     visitDefault(b.attributes);
     if (b.label != nullptr) {
         b.label->visit(*this);
