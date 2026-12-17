@@ -212,6 +212,14 @@ format-off regions would also raise corner cases that are not worth handling,
 such as trailing whitespace on the line of the `// slang-format off` comment, or
 around a `/* slang-format off */` comment that shares its line with code.
 
+#### Empty Lines at the Edges of the File
+
+Empty lines before the first content of the file or after its last separate
+nothing, so they are treated as cleanup, like trailing whitespace, not as
+layout: they are always removed, including in a format-off region that ends the
+file. clang-format instead caps them with `MaxEmptyLinesToKeep`, treating them as
+layout.
+
 #### Macro Usages
 
 slang expands macros during parsing, so the syntax tree holds the tokens of each

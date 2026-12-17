@@ -7,6 +7,7 @@
 #include "slang/format/Format.h"
 #include "slang/format/Style.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <istream>
 #include <iterator>
@@ -127,6 +128,10 @@ std::string reformat(std::string_view text, const Style& style) {
         std::regex const re(style.OneLineFormatOffRegex);
         result = applyOneLineFormatOff(result, re);
     }
+
+    result.erase(0, result.find_first_not_of('\n'));
+    const auto last = result.find_last_not_of('\n');
+    result.resize(last == std::string::npos ? 0 : std::min(result.size(), last + 2));
 
     if (style.NewlineAtEndOfFile && !result.empty() && result.back() != '\n') {
         result += '\n';

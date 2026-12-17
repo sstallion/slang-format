@@ -11,6 +11,67 @@
 using namespace slang::format;
 using slang::dedent;
 
+TEST(EmptyLinesAtEndOfFile, FormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        // slang-format off
+        module foo;
+        endmodule
+
+
+    )"), style), dedent(R"(
+        // slang-format off
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(EmptyLinesAtEndOfFile, Removes) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        endmodule
+
+
+    )"), style), dedent(R"(
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(EmptyLinesAtStartOfFile, EmptyLinesOnly) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+
+
+    )"), style), "");
+    // clang-format on
+}
+
+TEST(EmptyLinesAtStartOfFile, Removes) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+
+
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(LineEnding, CRLF) {
     auto style = getDefaultStyle();
     style.LineEnding = LineEndingStyle::CRLF;
