@@ -746,6 +746,33 @@ TEST(OneStatementPerLine, DisabledKeepsEndKeywords) {
     // clang-format on
 }
 
+TEST(OneStatementPerLine, EmptyBodies) {
+    auto style = getDefaultStyle();
+    style.CompactControlStatements = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        for (int i = 0; i < 2; i++);
+        do ; while (a);
+        if (a);
+        while (a);
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            for (int i = 0; i < 2; i++);
+            do; while (a);
+            if (a);
+            while (a);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(OneStatementPerLine, EmptyUnits) {
     const auto style = getDefaultStyle();
 

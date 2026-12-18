@@ -911,7 +911,8 @@ If `true`, separate consecutive statements that appear on the same source line
 with newlines. The members of design units, classes, functions, tasks, generate
 blocks, and generate regions, and the items of case statements, are also placed
 on their own lines, as is the end keyword of each of these constructs, even when
-it is empty.
+it is empty. An empty statement that is the body of a control statement, as in
+`for (...);`, stays on the line of its header.
 
 Example output:
 

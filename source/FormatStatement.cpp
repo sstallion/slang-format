@@ -195,7 +195,7 @@ void FormatPrinter::handle(const DoWhileStatementSyntax& loop) {
 
     emitToken(loop.doKeyword);
 
-    const bool bareBody = !BlockStatementSyntax::isKind(loop.statement->kind);
+    const bool bareBody = isBareBody(*loop.statement);
     if (bareBody) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
@@ -244,7 +244,7 @@ void FormatPrinter::handle(const ForLoopStatementSyntax& loop) {
     normalizeSpaceBefore(loop.statement->getFirstToken(), style.SpaceAfterParens.ControlStatements,
                          true);
 
-    if (!BlockStatementSyntax::isKind(loop.statement->kind)) {
+    if (isBareBody(*loop.statement)) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
 
@@ -512,8 +512,12 @@ void FormatPrinter::forceStatementBreak(Token tok) {
     }
 }
 
+bool FormatPrinter::isBareBody(const SyntaxNode& body) {
+    return !BlockStatementSyntax::isKind(body.kind) && body.kind != SyntaxKind::EmptyStatement;
+}
+
 bool FormatPrinter::shouldBreakConditionalBody(const SyntaxNode& body) const {
-    return !BlockStatementSyntax::isKind(body.kind) && !shouldCompactConditionalBody(body);
+    return isBareBody(body) && !shouldCompactConditionalBody(body);
 }
 
 bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {

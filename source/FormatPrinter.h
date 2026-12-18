@@ -223,6 +223,10 @@ private:
     /// Forces a statement break before @p tok when OneStatementPerLine is enabled.
     void forceStatementBreak(slang::parsing::Token tok);
 
+    /// Returns true if @p body is a statement that OneStatementPerLine places on its own line, that
+    /// is neither a block nor an empty statement.
+    [[nodiscard]] static bool isBareBody(const slang::syntax::SyntaxNode& body);
+
     /// Returns true if a break should be inserted before a conditional body that is not a block
     /// statement.
     [[nodiscard]] bool shouldBreakConditionalBody(const slang::syntax::SyntaxNode& body) const;
