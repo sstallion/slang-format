@@ -253,10 +253,12 @@ knowledge of multiple adjacent lines to compute the maximum column width, which
 is incompatible with the single-pass tree walk where each token is emitted
 independently. The tree walk populates a per-line `LineMetadata` record as a
 side channel alongside the formatted output. Each record carries the line's
-syntactic kind and AST nesting depth. The alignment passes consume this metadata
-for line classification and group formation. Position extraction for column
-alignment is still performed by text scanning, since preceding alignment passes
-may insert padding that shifts column positions from their original values.
+syntactic kind and the AST nesting depth of its first token, so that a body on
+the line of its header does not make the line nested. The alignment passes
+consume this metadata for line classification and group formation. Position
+extraction for column alignment is still performed by text scanning, since
+preceding alignment passes may insert padding that shifts column positions from
+their original values.
 
 `applyAlignConsecutive()` drives group formation while delegating break, start,
 and alignment decisions to per-alignment-type callbacks passed as

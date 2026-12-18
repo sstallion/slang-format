@@ -130,7 +130,9 @@ Controls alignment of assignment operators in consecutive assignments. When
 enabled, slang-format aligns assignment operators in adjacent lines by padding
 with trailing whitespace. Alignment groups are scoped; boundaries such as
 `module`/`endmodule` and `always`/`end` break groups, while control statements
-at the same depth (`if`/`else`, `case`/`endcase`) does not.
+that span several lines at the same depth (`if`/`else`, `case`/`endcase`) do
+not. A control statement on a single line breaks a group like any other
+statement.
 
 Example configuration:
 

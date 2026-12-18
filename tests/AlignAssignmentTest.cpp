@@ -652,6 +652,37 @@ TEST(AlignConsecutiveAssignments, NonblockingAssignments) {
     // clang-format on
 }
 
+TEST(AlignConsecutiveAssignments, OneLineControlStatementBreaksGroup) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveAssignments = {};
+    style.AlignConsecutiveAssignments.Enabled = true;
+    style.AlignConsecutiveDeclarations = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1;
+            if (cond) y = 2;
+            longname = 3;
+            while (cond);
+            z = 4;
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1;
+            if (cond) y = 2;
+            longname = 3;
+            while (cond);
+            z = 4;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutiveAssignments, ShiftAssignments) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveAssignments = {};

@@ -488,12 +488,7 @@ void FormatPrinter::handle(const TimingControlStatementSyntax& tcs) {
                              true);
     }
 
-    if (tcs.statement->kind == SyntaxKind::EmptyStatement) {
-        tcs.statement->visit(*this);
-    }
-    else {
-        visitBody(*tcs.statement);
-    }
+    visitBody(*tcs.statement);
 }
 
 void FormatPrinter::handle(const WaitStatementSyntax& stmt) {
@@ -508,14 +503,7 @@ void FormatPrinter::handle(const WaitStatementSyntax& stmt) {
     stmt.expr->visit(*this);
     emitToken(stmt.closeParen);
 
-    // An empty body stays at the depth of the statement, so that it does not end an alignment
-    // group.
-    if (stmt.statement->kind == SyntaxKind::EmptyStatement) {
-        stmt.statement->visit(*this);
-    }
-    else {
-        visitBody(*stmt.statement);
-    }
+    visitBody(*stmt.statement);
 }
 
 void FormatPrinter::forceStatementBreak(Token tok) {

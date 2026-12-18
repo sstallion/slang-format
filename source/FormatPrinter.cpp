@@ -122,6 +122,14 @@ void FormatPrinter::emitDeferredSpaces() {
     }
 }
 
+void FormatPrinter::markLineContent() {
+    if (atLineStart) {
+        lineDepth = depth;
+    }
+
+    atLineStart = false;
+}
+
 void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     auto* node = t.syntax();
     if (node == nullptr) {
@@ -149,8 +157,7 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     }
 
     emitRawText(first.rawText());
-    lineDepth = depth;
-    atLineStart = false;
+    markLineContent();
     it++;
 
     for (; it != end; ++it) {
@@ -174,16 +181,14 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
             emitIndent();
         }
         emitRawText(tok.rawText());
-        lineDepth = depth;
-        atLineStart = false;
+        markLineContent();
 
         if (isBlockOpen(tok.kind)) {
             depth++;
         }
     }
 
-    lineDepth = depth;
-    atLineStart = false;
+    markLineContent();
 }
 
 void FormatPrinter::emitMacroUsage(const Trivia& t) {
@@ -394,7 +399,10 @@ void FormatPrinter::emitToken(Token tok) {
     skipSpacingCapture = false;
 
     output += raw;
-    lineDepth = depth;
+    if (wasLineStart) {
+        lineDepth = depth;
+    }
+
     nextIsPrimary = false;
     emptyLineCount = 0;
     updateAfterTokenFlags(tok);
@@ -464,8 +472,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
             output.append(indentWidth(), ' ');
         }
         output += raw;
-        lineDepth = depth;
-        atLineStart = false; // just emitted text on this line
+        markLineContent();
 
         formatEnabled = isOn || (formatEnabled && !isOff);
         return;

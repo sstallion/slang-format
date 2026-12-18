@@ -173,7 +173,7 @@ private:
     size_t outputLineNumber = 0; ///< Current output line number (number of newlines written).
     size_t lineStart = 0;        ///< Index into output where the current line begins.
     unsigned depth = 0;
-    unsigned lineDepth = 0;        ///< Depth when content was last emitted on the current line.
+    unsigned lineDepth = 0; ///< Depth when the first content of the current line was emitted.
     unsigned parenAlignColumn = 0; ///< Absolute column for paren-aligned argument indentation.
     bool atLineStart = true;
     bool nextIsPrimary = true;
@@ -256,6 +256,10 @@ private:
 
     /// Emits raw text, tracking newlines.
     void emitRawText(std::string_view raw);
+
+    /// Records the depth of the current line if it has no content yet, and marks it as having
+    /// content.
+    void markLineContent();
 
     /// Emits preprocessor directive trivia.
     void emitDirectiveTrivia(const slang::parsing::Trivia& t);
