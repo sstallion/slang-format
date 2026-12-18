@@ -1462,6 +1462,92 @@ TEST(GenerateBlock, BeginOnNextLineAfterIf) {
     // clang-format on
 }
 
+TEST(IfGenerate, BareMemberAfterElse) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P) begin
+        assign a = 1;
+        end
+        else
+        assign a = 0;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P) begin
+            assign a = 1;
+          end
+          else
+            assign a = 0;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(IfGenerate, BareMemberOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        assign a = 1;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+            assign a = 1;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(IfGenerate, ElseIf) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        assign a = 1;
+        else if (Q)
+        assign a = 2;
+        else
+        assign a = 0;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+            assign a = 1;
+          else if (Q)
+            assign a = 2;
+          else
+            assign a = 0;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(LoopGenerate, BareMemberOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        for (genvar i = 0; i < 2; i++)
+        assign a[i] = 1;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          for (genvar i = 0; i < 2; i++)
+            assign a[i] = 1;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(PropertyDeclaration, SequenceMatchItem) {
     const auto style = getDefaultStyle();
 

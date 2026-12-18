@@ -429,6 +429,10 @@ private:
     /// Visits a statement body with appropriate indentation.
     void visitBody(const slang::syntax::StatementSyntax& body);
 
+    /// Visits the body of a generate construct, indenting a member that is not a generate block one
+    /// level, as visitBody() does for a statement.
+    void visitGenerateBody(const slang::syntax::SyntaxNode& body);
+
     /// Visits a procedural block body, unwrapping timing controls.
     void visitProceduralBody(const slang::syntax::StatementSyntax& stmt, BlockBreakStyle brkStyle);
 

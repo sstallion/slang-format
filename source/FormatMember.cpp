@@ -201,12 +201,20 @@ void FormatPrinter::handle(const IfGenerateSyntax& ig) {
     emitToken(ig.openParen);
     ig.condition->visit(*this);
     emitToken(ig.closeParen);
-    ig.block->visit(*this);
+    visitGenerateBody(*ig.block);
 
     if (ig.elseClause != nullptr) {
         nextIsPrimary = true;
         emitToken(ig.elseClause->elseKeyword);
-        ig.elseClause->clause->visit(*this);
+
+        // An else-if chain lines up with the first if.
+        auto& clause = *ig.elseClause->clause;
+        if (clause.kind == SyntaxKind::IfGenerate) {
+            clause.visit(*this);
+        }
+        else {
+            visitGenerateBody(clause);
+        }
     }
 }
 
@@ -228,7 +236,7 @@ void FormatPrinter::handle(const LoopGenerateSyntax& lg) {
     emitToken(lg.semi2);
     lg.iterationExpr->visit(*this);
     emitToken(lg.closeParen);
-    lg.block->visit(*this);
+    visitGenerateBody(*lg.block);
 }
 
 void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
@@ -618,6 +626,18 @@ bool FormatPrinter::shouldCompactTimeUnits(const MemberSyntax* prev,
 
     return prev->kind == SyntaxKind::TimeUnitsDeclaration &&
            curr->kind == SyntaxKind::TimeUnitsDeclaration;
+}
+
+void FormatPrinter::visitGenerateBody(const SyntaxNode& body) {
+    if (body.kind == SyntaxKind::GenerateBlock) {
+        body.visit(*this);
+        return;
+    }
+
+    depth++;
+    nextIsPrimary = true;
+    body.visit(*this);
+    depth--;
 }
 
 void FormatPrinter::visitProceduralBody(const StatementSyntax& stmt, BlockBreakStyle brkStyle) {
