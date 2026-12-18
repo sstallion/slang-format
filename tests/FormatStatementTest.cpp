@@ -490,6 +490,28 @@ TEST(ForLoopStatement, BareBody) {
     // clang-format on
 }
 
+TEST(ForLoopStatement, EmptyBodyOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        for (int i = 0; i < 2; i++)
+        ;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            for (int i = 0; i < 2; i++)
+              ;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(IndentCaseItem, Disabled) {
     auto style = getDefaultStyle();
     style.IndentCaseItem = false;

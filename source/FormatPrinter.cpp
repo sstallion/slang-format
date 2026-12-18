@@ -373,7 +373,7 @@ void FormatPrinter::emitToken(Token tok) {
         atLineStart = false;
     }
 
-    if (formatEnabled && !atLineStart && needsStripBefore(tok.kind)) {
+    if (formatEnabled && !wasLineStart && needsStripBefore(tok.kind)) {
         stripTrailingSpaces();
     }
 
