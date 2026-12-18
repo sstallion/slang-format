@@ -496,6 +496,28 @@ void FormatPrinter::handle(const TimingControlStatementSyntax& tcs) {
     }
 }
 
+void FormatPrinter::handle(const WaitStatementSyntax& stmt) {
+    if (stmt.label != nullptr) {
+        stmt.label->visit(*this);
+    }
+
+    visitDefault(stmt.attributes);
+
+    emitToken(stmt.wait);
+    emitToken(stmt.openParen);
+    stmt.expr->visit(*this);
+    emitToken(stmt.closeParen);
+
+    // An empty body stays at the depth of the statement, so that it does not end an alignment
+    // group.
+    if (stmt.statement->kind == SyntaxKind::EmptyStatement) {
+        stmt.statement->visit(*this);
+    }
+    else {
+        visitBody(*stmt.statement);
+    }
+}
+
 void FormatPrinter::forceStatementBreak(Token tok) {
     if (style.OneStatementPerLine && formatEnabled && !hasLeadingNewline(tok)) {
         forceNewline();

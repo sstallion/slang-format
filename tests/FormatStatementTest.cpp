@@ -1676,3 +1676,91 @@ TEST(SpaceBeforeParensControlStatements, UniqueIf) {
     )"));
     // clang-format on
 }
+
+TEST(WaitStatement, BareBodyOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        wait (a)
+        b = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            wait (a)
+              b = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(WaitStatement, BlockOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        wait (a)
+        begin
+        b = 1;
+        end
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            wait (a)
+            begin
+              b = 1;
+            end
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(WaitStatement, BodyOnSameLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        wait (a) b = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            wait (a) b = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(WaitStatement, NoBody) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        wait (a);
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            wait (a);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}

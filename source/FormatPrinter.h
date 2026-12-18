@@ -152,6 +152,7 @@ public:
     void handle(const slang::syntax::UserDefinedNetDeclarationSyntax& decl);
     void handle(const slang::syntax::ValueRangeExpressionSyntax& vr);
     void handle(const slang::syntax::VariableDimensionSyntax& dim);
+    void handle(const slang::syntax::WaitStatementSyntax& stmt);
 
     /// Visits the dimension @p node with the packed or unpacked spacing rules selected by @p
     /// unpacked.
