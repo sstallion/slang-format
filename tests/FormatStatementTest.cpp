@@ -591,6 +591,56 @@ TEST(NamedBlockClause, NormalizesSpacing) {
     // clang-format on
 }
 
+TEST(NamedLabel, BlockAfterLoopHeader) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        for (int i = 0; i < 4; i++) g: begin
+        a[i] = 0;
+        end
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            for (int i = 0; i < 4; i++) g : begin
+              a[i] = 0;
+            end
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(NamedLabel, BlockOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        for (int i = 0; i < 4; i++)
+        g: begin
+        a[i] = 0;
+        end
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            for (int i = 0; i < 4; i++)
+            g : begin
+              a[i] = 0;
+            end
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(OneStatementPerLine, CaseStatements) {
     const auto style = getDefaultStyle();
 

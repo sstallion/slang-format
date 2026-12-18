@@ -296,6 +296,8 @@ void FormatPrinter::emitRawText(std::string_view raw) {
 }
 
 void FormatPrinter::emitSeparator(Token tok) {
+    // A suppression applies to the next token only, even when it is already separated.
+    const bool suppress = std::exchange(suppressSeparator, false);
     if (!formatEnabled || atLineStart || after.integerBase) {
         return;
     }
@@ -309,8 +311,7 @@ void FormatPrinter::emitSeparator(Token tok) {
         return;
     }
 
-    if (suppressSeparator) {
-        suppressSeparator = false;
+    if (suppress) {
         if (needsSeparator(output.back(), raw.front())) {
             output += ' ';
         }
