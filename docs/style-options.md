@@ -129,10 +129,9 @@ Type: [AlignConsecutiveStyle](@ref slang::format::AlignConsecutiveStyle)
 Controls alignment of assignment operators in consecutive assignments. When
 enabled, slang-format aligns assignment operators in adjacent lines by padding
 with trailing whitespace. Alignment groups are scoped; boundaries such as
-`module`/`endmodule` and `always`/`end` break groups, while control statements
-that span several lines at the same depth (`if`/`else`, `case`/`endcase`) do
-not. A control statement on a single line breaks a group like any other
-statement.
+`module`/`endmodule` and `always`/`end` break groups, as does any other
+statement at the same depth, including control statements (`if`/`else`,
+`case`/`endcase`).
 
 Example configuration:
 
