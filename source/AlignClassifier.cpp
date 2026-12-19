@@ -13,6 +13,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include <slang/parsing/LexerFacts.h>
+#include <slang/parsing/TokenKind.h>
+#include <slang/syntax/SyntaxFacts.h>
+#include <slang/util/LanguageVersion.h>
+#include <slang/util/Util.h>
+
 using namespace slang::format;
 
 namespace {
@@ -163,14 +169,11 @@ size_t findUserTypeDimPos(std::string_view line, size_t pos) {
 
 /// Returns true if @p word is `var` or a net type keyword, which may precede a data type.
 bool isKindKeyword(std::string_view word) {
-    static constexpr std::array KindKeywords{
-        std::string_view{"supply0"}, std::string_view{"supply1"}, std::string_view{"tri"},
-        std::string_view{"tri0"},    std::string_view{"tri1"},    std::string_view{"triand"},
-        std::string_view{"trior"},   std::string_view{"trireg"},  std::string_view{"uwire"},
-        std::string_view{"var"},     std::string_view{"wand"},    std::string_view{"wire"},
-        std::string_view{"wor"},
-    };
-    return std::ranges::any_of(KindKeywords, [&](auto kw) { return kw == word; });
+    static const auto* const keywords = slang::parsing::LexerFacts::getKeywordTable(
+        slang::parsing::LexerFacts::getDefaultKeywordVersion(slang::LanguageVersion::Default));
+    const auto it = keywords->find(word);
+    return it != keywords->end() && (it->second == slang::parsing::TokenKind::VarKeyword ||
+                                     slang::syntax::SyntaxFacts::isNetType(it->second));
 }
 
 /// Returns the position of the data type that follows a `var` or net type keyword at @p pos (e.g.
