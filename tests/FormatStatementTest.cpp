@@ -289,6 +289,55 @@ TEST(CompactControlStatements, Disabled) {
     // clang-format on
 }
 
+TEST(CompactControlStatements, Do) {
+    auto style = getDefaultStyle();
+    style.CompactControlStatements = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        do x = 1; while (a);
+        do y = 1;
+        while (b);
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            do x = 1; while (a);
+            do y = 1;
+            while (b);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(CompactControlStatements, DoConditionExceedsColumnLimit) {
+    auto style = getDefaultStyle();
+    style.ColumnLimit = 30; // NOLINT
+    style.CompactControlStatements = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        do x = 1; while (some_long_cond);
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            do
+              x = 1;
+            while (some_long_cond);
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(CompactControlStatements, ExceedsColumnLimit) {
     auto style = getDefaultStyle();
     style.BreakAfterAlways = BlockBreakStyle::Always;
@@ -305,6 +354,29 @@ TEST(CompactControlStatements, ExceedsColumnLimit) {
           always_comb
             if (some_cond)
               some_long_target = some_long_value;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(CompactControlStatements, For) {
+    auto style = getDefaultStyle();
+    style.CompactControlStatements = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        initial begin
+        for (int i = 0; i < 2; i++) x = i;
+        for (;;) y = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          initial begin
+            for (int i = 0; i < 2; i++) x = i;
+            for (;;) y = 1;
+          end
         endmodule
     )"));
     // clang-format on

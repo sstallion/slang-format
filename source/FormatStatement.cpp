@@ -5,10 +5,14 @@
 #include "SyntaxHelper.h"
 #include "TokenHelper.h"
 
+#include <cstddef>
+#include <string_view>
+
 #include <slang/syntax/AllSyntax.h>
 #include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 
+using namespace std::literals;
 using namespace slang;
 using namespace slang::format;
 using namespace slang::parsing;
@@ -195,15 +199,36 @@ void FormatPrinter::handle(const DoWhileStatementSyntax& loop) {
 
     emitToken(loop.doKeyword);
 
+    // A compacted body keeps the condition on its line if the source does, so the condition has to
+    // fit as well.
+    auto conditionFits = true;
+    std::size_t condition = 0;
+    if (!hasLeadingNewline(loop.whileKeyword)) {
+        const auto exprWidth = flatWidth(*loop.expr);
+        conditionFits = exprWidth > 0;
+        condition = " while();"sv.size() + exprWidth;
+        if (style.SpaceBeforeParens.ControlStatements) {
+            condition++;
+        }
+        if (style.SpacesInParens) {
+            condition += 2;
+        }
+    }
+
     const bool bareBody = isBareBody(*loop.statement);
-    if (bareBody) {
+    const bool breakBody = bareBody && (!conditionFits ||
+                                        !shouldCompactConditionalBody(*loop.statement, condition));
+    if (breakBody) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
 
     visitBody(*loop.statement);
 
     if (bareBody) {
-        forceStatementBreak(loop.whileKeyword);
+        if (breakBody) {
+            forceStatementBreak(loop.whileKeyword);
+        }
+
         nextIsPrimary = true;
     }
 
@@ -244,7 +269,7 @@ void FormatPrinter::handle(const ForLoopStatementSyntax& loop) {
     normalizeSpaceBefore(loop.statement->getFirstToken(), style.SpaceAfterParens.ControlStatements,
                          true);
 
-    if (isBareBody(*loop.statement)) {
+    if (shouldBreakConditionalBody(*loop.statement)) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
 
@@ -520,7 +545,8 @@ bool FormatPrinter::shouldBreakConditionalBody(const SyntaxNode& body) const {
     return isBareBody(body) && !shouldCompactConditionalBody(body);
 }
 
-bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {
+bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body,
+                                                 std::size_t trailing) const {
     if (!style.CompactControlStatements || !style.OneStatementPerLine || !formatEnabled) {
         return false;
     }
@@ -534,7 +560,7 @@ bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {
         return true;
     }
 
-    return output.size() - lineStart + 1 + width <= style.ColumnLimit;
+    return output.size() - lineStart + 1 + width + trailing <= style.ColumnLimit;
 }
 
 void FormatPrinter::visitCaseItemClause(const SyntaxNode& clause) {

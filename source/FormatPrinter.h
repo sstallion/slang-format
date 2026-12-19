@@ -231,8 +231,10 @@ private:
     /// statement.
     [[nodiscard]] bool shouldBreakConditionalBody(const slang::syntax::SyntaxNode& body) const;
 
-    /// Returns true if a conditional body fits on the current line with compaction enabled.
-    [[nodiscard]] bool shouldCompactConditionalBody(const slang::syntax::SyntaxNode& body) const;
+    /// Returns true if a conditional body, followed by @p trailing columns, fits on the current
+    /// line with compaction enabled.
+    [[nodiscard]] bool shouldCompactConditionalBody(const slang::syntax::SyntaxNode& body,
+                                                    std::size_t trailing = 0) const;
 
     /// Returns true if adjacent time-units declarations should be compacted.
     [[nodiscard]] bool shouldCompactTimeUnits(const slang::syntax::MemberSyntax* prev,
