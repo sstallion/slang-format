@@ -721,6 +721,28 @@ TEST(RangeSpacing, AlwaysSkipsNestedColons) {
     // clang-format on
 }
 
+TEST(RangeSpacing, AlwaysSkipsZDigits) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [W == 4'b1?0? ? 7 : 3:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [W==4'b1?0? ?7:3 : 0] a;
+          logic [              7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(RangeSpacing, MatchSourceNormalizesMultiSpaceRange) {
     auto style = getDefaultStyle();
     style.RangeSpacing = RangeSpacingStyle::MatchSource;

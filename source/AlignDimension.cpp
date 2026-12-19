@@ -15,6 +15,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include <slang/text/CharInfo.h>
+
+using namespace std::literals;
 using namespace slang::format;
 
 namespace {
@@ -40,6 +43,23 @@ struct DimWidths {
     size_t maxRightWidth = 0;
 };
 
+/// Returns the position of the last character of the based literal value whose apostrophe is at
+/// @p pos, or @p pos if the apostrophe does not start one; a `?` in the value is a Z digit.
+size_t skipBasedValue(std::string_view content, size_t pos) {
+    auto i = pos + 1;
+    if (i < content.size() && (content[i] == 's' || content[i] == 'S')) {
+        i++;
+    }
+    if (i >= content.size() || "bBdDhHoO"sv.find(content[i]) == npos) {
+        return pos;
+    }
+    i++;
+    while (i < content.size() && (slang::isValidCIdChar(content[i]) || content[i] == '?')) {
+        i++;
+    }
+    return i - 1;
+}
+
 /// Returns the position of the colon separating the bounds of the range in @p content, or npos if
 /// there is none. Colons of scoped names (`::`), of conditional operators, and nested in brackets,
 /// parentheses, or braces are skipped.
@@ -53,6 +73,9 @@ size_t findRangeColon(std::string_view content) {
         }
         else if (c == ']' || c == ')' || c == '}') {
             depth--;
+        }
+        else if (c == '\'') {
+            i = skipBasedValue(content, i);
         }
         else if (c == ':' && i + 1 < content.size() && content[i + 1] == ':') {
             i++;
