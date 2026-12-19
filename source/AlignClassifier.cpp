@@ -39,8 +39,16 @@ bool isTypeKeyword(std::string_view word) {
     return std::ranges::any_of(TypeKeywords, [&](auto kw) { return kw == word; });
 }
 
+/// Returns the token kind of the keyword @p word, or `TokenKind::Unknown` if it is not a keyword.
+slang::parsing::TokenKind keywordKind(std::string_view word) {
+    static const auto* const keywords = slang::parsing::LexerFacts::getKeywordTable(
+        slang::parsing::LexerFacts::getDefaultKeywordVersion(slang::LanguageVersion::Default));
+    const auto it = keywords->find(word);
+    return it != keywords->end() ? it->second : slang::parsing::TokenKind::Unknown;
+}
+
 bool isDirectionKeyword(std::string_view word) {
-    return word == "inout" || word == "input" || word == "output" || word == "ref";
+    return slang::syntax::SyntaxFacts::isPortDirection(keywordKind(word));
 }
 
 bool isParameterKeyword(std::string_view word) {
@@ -169,11 +177,9 @@ size_t findUserTypeDimPos(std::string_view line, size_t pos) {
 
 /// Returns true if @p word is `var` or a net type keyword, which may precede a data type.
 bool isKindKeyword(std::string_view word) {
-    static const auto* const keywords = slang::parsing::LexerFacts::getKeywordTable(
-        slang::parsing::LexerFacts::getDefaultKeywordVersion(slang::LanguageVersion::Default));
-    const auto it = keywords->find(word);
-    return it != keywords->end() && (it->second == slang::parsing::TokenKind::VarKeyword ||
-                                     slang::syntax::SyntaxFacts::isNetType(it->second));
+    const auto kind = keywordKind(word);
+    return kind == slang::parsing::TokenKind::VarKeyword ||
+           slang::syntax::SyntaxFacts::isNetType(kind);
 }
 
 /// Returns the position of the data type that follows a `var` or net type keyword at @p pos (e.g.
