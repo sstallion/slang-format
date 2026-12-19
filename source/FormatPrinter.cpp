@@ -398,6 +398,7 @@ void FormatPrinter::emitToken(Token tok) {
     }
     skipSpacingCapture = false;
 
+    keepTokensApart(raw, wasLineStart);
     output += raw;
     if (wasLineStart) {
         lineDepth = depth;
@@ -405,8 +406,18 @@ void FormatPrinter::emitToken(Token tok) {
 
     nextIsPrimary = false;
     emptyLineCount = 0;
+    lastTokenIsBasedValue = after.integerBase;
     updateAfterTokenFlags(tok);
     lastTokenKind = tok.kind;
+    lastTokenText = raw;
+}
+
+void FormatPrinter::keepTokensApart(std::string_view raw, bool wasLineStart) {
+    // Removing spaces (e.g. around operators) must not join tokens into different ones.
+    if (formatEnabled && !wasLineStart && output.ends_with(lastTokenText) &&
+        needsSpaceToKeepTokens(lastTokenText, lastTokenIsBasedValue, raw)) {
+        output += ' ';
+    }
 }
 
 void FormatPrinter::emitTrivia(const Trivia& t) {

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <slang/parsing/Token.h>
@@ -207,6 +208,9 @@ private:
 
     AfterTokenFlags after;
     slang::parsing::TokenKind lastTokenKind = slang::parsing::TokenKind::Unknown;
+    std::string_view lastTokenText; ///< The text of the last printed token.
+    bool lastTokenIsBasedValue =
+        false; ///< True if the last printed token is the value of a based literal.
     bool skipSpacingCapture = false;
     bool spaceBeforeCloseBracePending = false;
     bool spaceBeforeCloseBracketPending = false;
@@ -259,6 +263,10 @@ private:
 
     /// Emits a single trivia element.
     void emitTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits a space before @p raw if the last printed token and @p raw would otherwise lex
+    /// differently.
+    void keepTokensApart(std::string_view raw, bool wasLineStart);
 
     /// Emits raw text, tracking newlines.
     void emitRawText(std::string_view raw);

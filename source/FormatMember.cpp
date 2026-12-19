@@ -471,6 +471,7 @@ void FormatPrinter::handle(const UdpEdgeFieldSyntax& ue) {
     output += ue.first.rawText();
     output += ue.second.rawText();
     lastTokenKind = ue.second.kind;
+    lastTokenText = ue.second.rawText();
     suppressSeparator = formatEnabled;
     emitToken(ue.closeParen);
 }

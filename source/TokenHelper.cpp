@@ -4,6 +4,9 @@
 #include "TokenHelper.h"
 
 #include <algorithm>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <slang/parsing/LexerFacts.h>
 #include <slang/parsing/Token.h>
@@ -22,6 +25,21 @@ namespace {
 
 bool isIdentChar(char c) {
     return isValidCIdChar(c) || c == '$';
+}
+
+/// Returns the texts of the punctuation tokens, including the openings of comments.
+const std::vector<std::string_view>& punctuationTexts() {
+    static const auto texts = [] {
+        std::vector<std::string_view> result{"/*", "//"};
+        for (const auto kind : TokenKind_traits::values) {
+            const auto text = LexerFacts::getTokenKindText(kind);
+            if (!text.empty() && !LexerFacts::isKeyword(kind) && !isIdentChar(text.front())) {
+                result.push_back(text);
+            }
+        }
+        return result;
+    }();
+    return texts;
 }
 
 } // namespace
@@ -107,6 +125,30 @@ size_t leadingWhitespaceLength(Token tok) {
 bool needsSeparator(char last, char next) {
     // A macro usage (e.g. `WIDTH) starts with a backtick.
     return isIdentChar(last) && (isIdentChar(next) || next == '`');
+}
+
+bool needsSpaceToKeepTokens(std::string_view prev, bool prevIsBasedValue, std::string_view next) {
+    if (prev.empty() || next.empty()) {
+        return false;
+    }
+
+    // An escaped identifier ends at the first whitespace.
+    if (prev.front() == '\\') {
+        return true;
+    }
+
+    // A question mark is a Z digit of a based literal.
+    if (prevIsBasedValue && next.front() == '?') {
+        return true;
+    }
+
+    // The lexer takes the longest punctuation token, so a longer one starting with @p prev must not
+    // be a prefix of both texts joined.
+    std::string joined{prev};
+    joined += next;
+    return std::ranges::any_of(punctuationTexts(), [&](std::string_view text) {
+        return text.size() > prev.size() && joined.starts_with(text);
+    });
 }
 
 bool needsSpaceBetween(TokenKind prev, TokenKind curr) {

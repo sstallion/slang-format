@@ -1389,6 +1389,67 @@ TEST(SpaceAroundOperators, Disabled) {
     // clang-format on
 }
 
+TEST(SpaceAroundOperators, DisabledKeepsEscapedIdentifiers) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign x = \a + \b ;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign x=\a +\b ;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceAroundOperators, DisabledKeepsOperators) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign a = b - -c;
+        assign d = e + +f;
+        assign g = h & &i;
+        assign j = k | |l;
+        assign m = n ^ ~o;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign a=b- -c;
+          assign d=e+ +f;
+          assign g=h& &i;
+          assign j=k| |l;
+          assign m=n^ ~o;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(SpaceAroundOperators, DisabledKeepsZDigits) {
+    auto style = getDefaultStyle();
+    style.SpaceAroundOperators = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign a = 4'b1?0? ? b : c;
+        assign d = 4'hf ? e : f;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign a=4'b1?0? ?b:c;
+          assign d=4'hf ?e:f;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(SpaceAroundOperators, FormatOff) {
     auto style = getDefaultStyle();
     style.SpaceAroundOperators = true;
@@ -2067,6 +2128,24 @@ TEST(SpacesInBrackets, Disabled) {
     // clang-format on
 }
 
+TEST(SpacesInBrackets, DisabledKeepsOperators) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign a = b[c - -d];
+        assign e = f[4'hf ? g : h];
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign a = b[c- -d];
+          assign e = f[4'hf ?g:h];
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(SpacesInBrackets, FormatOff) {
     auto style = getDefaultStyle();
     style.SpacesInBrackets = true;
@@ -2341,6 +2420,24 @@ TEST(SpacesInParens, Removes) {
             if (a) begin
             end
           end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(WhitespaceNormalization, EscapedIdentifier) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        assign a = \b ;
+        assign c = d[\e ];
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          assign a = \b ;
+          assign c = d[\e ];
         endmodule
     )"));
     // clang-format on
