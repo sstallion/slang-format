@@ -1,9 +1,9 @@
 // Copyright 2026 Steven Stallion
 // SPDX-License-Identifier: MIT
 
-#include "AlignDimension.h"
 #include "Align.h"
 #include "AlignClassifier.h"
+#include "AlignDimension.h"
 #include "AlignGroup.h"
 #include "AlignInference.h"
 #include "slang/format/Style.h"
@@ -40,8 +40,38 @@ struct DimWidths {
     size_t maxRightWidth = 0;
 };
 
+/// Returns the position of the colon separating the bounds of the range in @p content, or npos if
+/// there is none. Colons of scoped names (`::`), of conditional operators, and nested in brackets,
+/// parentheses, or braces are skipped.
+size_t findRangeColon(std::string_view content) {
+    auto depth = 0;
+    auto conditionals = 0;
+    for (size_t i = 0; i < content.size(); i++) {
+        const auto c = content[i];
+        if (c == '[' || c == '(' || c == '{') {
+            depth++;
+        }
+        else if (c == ']' || c == ')' || c == '}') {
+            depth--;
+        }
+        else if (c == ':' && i + 1 < content.size() && content[i + 1] == ':') {
+            i++;
+        }
+        else if (c == '?' && depth == 0) {
+            conditionals++;
+        }
+        else if (c == ':' && depth == 0) {
+            if (conditionals == 0) {
+                return i;
+            }
+            conditionals--;
+        }
+    }
+    return npos;
+}
+
 DimContent makeDimContent(std::string_view full, size_t openPos, size_t closePos) {
-    auto colonPos = full.find(':');
+    auto colonPos = findRangeColon(full);
     if (colonPos == npos) {
         return {.full = full,
                 .left = full,
@@ -317,7 +347,7 @@ void alignGroupDimensions(std::string& result, const std::vector<std::string_vie
 }
 
 std::string normalizeBracketRange(std::string_view content) {
-    auto colonPos = content.find(':');
+    auto colonPos = findRangeColon(content);
     if (colonPos == npos) {
         return std::string{content};
     }
@@ -352,7 +382,7 @@ std::string normalizeLineRanges(std::string_view line) {
             auto closePos = line.find(']', pos);
             if (closePos != npos) {
                 auto content = line.substr(pos + 1, closePos - pos - 1);
-                if (content.find(':') != npos) {
+                if (findRangeColon(content) != npos) {
                     normalized += '[';
                     normalized += normalizeBracketRange(content);
                     normalized += ']';

@@ -656,6 +656,71 @@ TEST(AlignConsecutivePackedDimensions, WithDeclarationAlignment) {
     // clang-format on
 }
 
+TEST(RangeSpacing, AlwaysKeepsScopedNames) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [pkg::W-1:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [pkg::W-1 : 0] a;
+          logic [       7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysSkipsConditionalColons) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [c ? 7 : d ? 5 : 3:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [c?7:d?5:3 : 0] a;
+          logic [        7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysSkipsNestedColons) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [$bits(x[3:0])-1:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [$bits(x[3 : 0])-1 : 0] a;
+          logic [                7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(RangeSpacing, MatchSourceNormalizesMultiSpaceRange) {
     auto style = getDefaultStyle();
     style.RangeSpacing = RangeSpacingStyle::MatchSource;
