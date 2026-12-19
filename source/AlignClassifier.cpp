@@ -16,6 +16,7 @@
 #include <slang/parsing/LexerFacts.h>
 #include <slang/parsing/TokenKind.h>
 #include <slang/syntax/SyntaxFacts.h>
+#include <slang/syntax/SyntaxKind.h>
 #include <slang/util/LanguageVersion.h>
 #include <slang/util/Util.h>
 
@@ -27,24 +28,21 @@ using Kind = LineMetadata::Kind;
 
 constexpr auto npos = std::string_view::npos;
 
-constexpr std::array TypeKeywords{
-    std::string_view{"bit"},      std::string_view{"byte"},      std::string_view{"int"},
-    std::string_view{"integer"},  std::string_view{"logic"},     std::string_view{"longint"},
-    std::string_view{"real"},     std::string_view{"realtime"},  std::string_view{"reg"},
-    std::string_view{"shortint"}, std::string_view{"shortreal"}, std::string_view{"string"},
-    std::string_view{"time"},     std::string_view{"wire"},
-};
-
-bool isTypeKeyword(std::string_view word) {
-    return std::ranges::any_of(TypeKeywords, [&](auto kw) { return kw == word; });
-}
-
 /// Returns the token kind of the keyword @p word, or `TokenKind::Unknown` if it is not a keyword.
 slang::parsing::TokenKind keywordKind(std::string_view word) {
     static const auto* const keywords = slang::parsing::LexerFacts::getKeywordTable(
         slang::parsing::LexerFacts::getDefaultKeywordVersion(slang::LanguageVersion::Default));
     const auto it = keywords->find(word);
     return it != keywords->end() ? it->second : slang::parsing::TokenKind::Unknown;
+}
+
+/// Returns true if @p word is a data type keyword (e.g. `logic`) or a net type keyword (e.g.
+/// `wire`).
+bool isTypeKeyword(std::string_view word) {
+    const auto kind = keywordKind(word);
+    return slang::syntax::SyntaxFacts::getIntegerType(kind) != slang::syntax::SyntaxKind::Unknown ||
+           slang::syntax::SyntaxFacts::getKeywordType(kind) != slang::syntax::SyntaxKind::Unknown ||
+           slang::syntax::SyntaxFacts::isNetType(kind);
 }
 
 bool isDirectionKeyword(std::string_view word) {
