@@ -2443,6 +2443,26 @@ TEST(WhitespaceNormalization, EscapedIdentifier) {
     // clang-format on
 }
 
+TEST(WhitespaceNormalization, EscapedIdentifierAfterWord) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic \a ;
+        assign \a = 1;
+        bar \b (.c(\a ));
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic \a ;
+          assign \a = 1;
+          bar \b (.c(\a ));
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(WhitespaceNormalization, IntegerVectorLiteral) {
     const auto style = getDefaultStyle();
 

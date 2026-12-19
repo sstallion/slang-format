@@ -123,8 +123,9 @@ size_t leadingWhitespaceLength(Token tok) {
 }
 
 bool needsSeparator(char last, char next) {
-    // A macro usage (e.g. `WIDTH) starts with a backtick.
-    return isIdentChar(last) && (isIdentChar(next) || next == '`');
+    // A macro usage (e.g. `WIDTH) starts with a backtick, and an escaped identifier with a
+    // backslash.
+    return isIdentChar(last) && (isIdentChar(next) || next == '`' || next == '\\');
 }
 
 bool needsSpaceToKeepTokens(std::string_view prev, bool prevIsBasedValue, std::string_view next) {
