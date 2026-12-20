@@ -176,6 +176,8 @@ private:
     unsigned depth = 0;
     unsigned lineDepth = 0; ///< Depth when the first content of the current line was emitted.
     unsigned parenAlignColumn = 0; ///< Absolute column for paren-aligned argument indentation.
+    std::optional<size_t>
+        bracketIndent; ///< Indentation of the line that opened the innermost argument list, if any.
     bool atLineStart = true;
     bool nextIsPrimary = true;
     bool portItemNextIndent = false;
@@ -347,6 +349,9 @@ private:
 
     /// Returns the indentation width for the current line.
     [[nodiscard]] size_t indentWidth() const;
+
+    /// Returns the indentation of the current output line.
+    [[nodiscard]] size_t currentLineIndent() const;
 
     /// Emits indentation for the current line.
     void emitIndent();

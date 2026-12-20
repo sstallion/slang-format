@@ -76,8 +76,11 @@ elaboration system tasks, and class constructors. This option has no effect when
 
 Existing line breaks in an argument list are kept. When one follows the opening
 parenthesis, there is no column to align to, so `Align` indents the arguments
-by [ContinuationIndentWidth](#continuationindentwidth). A closing parenthesis
-that starts a line is placed at the indentation of the statement, in all modes.
+by [ContinuationIndentWidth](#continuationindentwidth). Arguments indented by
+`ContinuationIndentWidth` are indented relative to the line that contains the
+opening parenthesis, so the arguments of a nested call are indented further. A
+closing parenthesis that starts a line is placed at the indentation of that
+line, in all modes.
 
 Possible values:
 

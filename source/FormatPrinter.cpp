@@ -264,11 +264,20 @@ size_t FormatPrinter::indentWidth() const {
     if (portItemNextIndent) {
         return ((depth - 1) * style.IndentWidth) + style.ParameterPortListIndentWidth;
     }
+    if (bracketIndent) {
+        return *bracketIndent + (nextIsPrimary ? 0 : style.ContinuationIndentWidth);
+    }
     size_t w = static_cast<size_t>(depth) * style.IndentWidth;
     if (!nextIsPrimary) {
         w += style.ContinuationIndentWidth;
     }
     return w;
+}
+
+size_t FormatPrinter::currentLineIndent() const {
+    const auto line = std::string_view{output}.substr(lineStart);
+    const auto pos = line.find_first_not_of(' ');
+    return pos == std::string_view::npos ? line.size() : pos;
 }
 
 void FormatPrinter::emitIndent() {

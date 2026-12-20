@@ -239,19 +239,24 @@ bool FormatPrinter::shouldBreakBeforeArg(const ArgumentSyntax& arg, bool isLast)
 
 void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
     auto savedAlignColumn = parenAlignColumn;
+    auto savedBracketIndent = bracketIndent;
     parenAlignColumn = 0;
 
     auto mode = style.AlignAfterOpenParen;
     emitToken(argList.openParen);
+    bracketIndent = currentLineIndent();
 
-    // A closing parenthesis that starts a line returns to the indentation of the statement.
+    // Arguments on their own lines are indented relative to the line that opened the list, and a
+    // closing parenthesis that starts a line returns to that line's indentation.
     auto emitCloseParen = [&] {
         if (hasLeadingNewline(argList.closeParen)) {
             nextIsPrimary = true;
         }
 
-        parenAlignColumn = savedAlignColumn;
+        parenAlignColumn = 0;
         emitToken(argList.closeParen);
+        parenAlignColumn = savedAlignColumn;
+        bracketIndent = savedBracketIndent;
     };
 
     const auto& params = argList.parameters;

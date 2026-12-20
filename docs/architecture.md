@@ -237,8 +237,11 @@ limit. A shared `visitArgumentList()` helper handles all `ArgumentListSyntax`
 nodes. The `Align` mode uses an absolute-column indentation mode
 (`parenAlignColumn()`) that overrides normal indentation and emits spaces to the
 column immediately after the opening parenthesis, producing Verible-style
-alignment. The `BinPackArguments` option controls whether wrapped arguments are
-greedy-filled or placed one per line.
+alignment. Otherwise, wrapped arguments are indented relative to the line that
+opened the argument list, which `visitArgumentList()` records on entry and
+restores on exit, so nested lists form a stack; a closing parenthesis that
+starts a line returns to that line's indentation. The `BinPackArguments` option
+controls whether wrapped arguments are greedy-filled or placed one per line.
 
 The formatter therefore has four indentation modes: primary, continuation,
 port-item, and the absolute-column mode used by `Align`.
