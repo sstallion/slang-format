@@ -200,12 +200,25 @@ void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
             if (formatEnabled && atLineStart && depth > 0) {
                 emitIndent();
             }
+            if (t.kind == TriviaKind::LineComment && formatEnabled) {
+                padBeforeMacroBodyComment();
+            }
             output += t.getRawText();
             markLineContent();
             break;
         default:
             break;
     }
+}
+
+void FormatPrinter::padBeforeMacroBodyComment() {
+    const auto content = output.find_last_not_of(" \t");
+    if (content == std::string::npos || output[content] == '\n') {
+        return;
+    }
+
+    output.resize(content + 1);
+    padBeforeTrailingComment(output.size());
 }
 
 void FormatPrinter::emitMacroUsage(const Trivia& t) {

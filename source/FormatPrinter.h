@@ -366,6 +366,10 @@ private:
     /// Pads output with spaces before the trailing comment that starts at @p pos.
     void padBeforeTrailingComment(size_t pos);
 
+    /// Replaces the spacing before a line comment in a macro body with the spacing of a trailing
+    /// comment, unless the comment starts its line.
+    void padBeforeMacroBodyComment();
+
     /// Resolves the pending block comment: pads it as a trailing comment if @p lineEnds, or
     /// separates it from the token that follows it on the same line otherwise.
     void resolvePendingBlockComment(bool lineEnds);

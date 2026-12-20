@@ -337,8 +337,30 @@ TEST(Directive, MacroBodyLineCommentContinuation) {
         endmodule
     )"), style), dedent(R"(
         `define FOO(a) \
-          (a) // note \
+          (a)  // note \
           + 1
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroBodyLineCommentSpacing) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO(a) \
+          // first \
+          (a)      // second \
+          + 1 // last
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        `define FOO(a) \
+          // first \
+          (a)  // second \
+          + 1  // last
         module foo;
         endmodule
     )"));
