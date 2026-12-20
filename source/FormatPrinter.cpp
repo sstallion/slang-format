@@ -163,14 +163,7 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     for (; it != end; ++it) {
         auto tok = *it;
         for (const auto& inner : tok.trivia()) {
-            if (inner.kind == TriviaKind::EndOfLine) {
-                emitTrivia(inner);
-            }
-            else if (inner.kind == TriviaKind::Whitespace) {
-                if (!formatEnabled || !atLineStart || depth == 0) {
-                    output += inner.getRawText();
-                }
-            }
+            emitDirectiveInnerTrivia(inner);
         }
 
         if (isBlockClose(tok.kind) && depth > 0) {
@@ -189,6 +182,30 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     }
 
     markLineContent();
+}
+
+void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
+    switch (t.kind) {
+        case TriviaKind::EndOfLine:
+            emitTrivia(t);
+            break;
+        case TriviaKind::Whitespace:
+            if (!formatEnabled || !atLineStart || depth == 0) {
+                output += t.getRawText();
+            }
+            break;
+        case TriviaKind::BlockComment:
+        case TriviaKind::LineComment:
+            // A line comment may end in a backslash that continues the macro body.
+            if (formatEnabled && atLineStart && depth > 0) {
+                emitIndent();
+            }
+            output += t.getRawText();
+            markLineContent();
+            break;
+        default:
+            break;
+    }
 }
 
 void FormatPrinter::emitMacroUsage(const Trivia& t) {

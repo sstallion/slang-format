@@ -305,6 +305,46 @@ TEST(Directive, MacroArguments) {
     // clang-format on
 }
 
+TEST(Directive, MacroBodyBlockComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO(a) \
+          (a) /* x */ \
+          + 1
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        `define FOO(a) \
+          (a) /* x */ \
+          + 1
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(Directive, MacroBodyLineCommentContinuation) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO(a) \
+          (a) // note \
+          + 1
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        `define FOO(a) \
+          (a) // note \
+          + 1
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(Directive, MacroEmptyExpansion) {
     const auto style = getDefaultStyle();
 

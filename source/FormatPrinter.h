@@ -280,6 +280,10 @@ private:
     /// Emits preprocessor directive trivia.
     void emitDirectiveTrivia(const slang::parsing::Trivia& t);
 
+    /// Emits trivia @p t found between the tokens of a directive, keeping its comments and line
+    /// breaks.
+    void emitDirectiveInnerTrivia(const slang::parsing::Trivia& t);
+
     /// Emits the macro usage in @p t as a single token, written as in the source.
     void emitMacroUsage(const slang::parsing::Trivia& t);
 
