@@ -275,6 +275,31 @@ TEST(AlignConsecutiveDeclarations, FormatOff) {
     // clang-format on
 }
 
+TEST(AlignConsecutiveDeclarations, PackedDimensionPaddingIgnored) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutiveDeclarations.MaxPadding = 2;
+    style.AlignConsecutivePackedDimensions = {};
+    style.AlignConsecutivePackedDimensions.Enabled = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          logic [15:0] a;
+          int b;
+          input wire [7:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic      [15:0] a;
+          int               b;
+          input wire [7:0]  c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutiveDeclarations, ParameterDeclarations) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveDeclarations = {};
