@@ -183,6 +183,8 @@ private:
     bool portItemNextIndent = false;
     bool formatEnabled = true;
     bool inExpansion = false; ///< True from a macro expansion until the next token from the source.
+    bool commentEscapesNewline =
+        false; ///< True after a macro body line comment ending in a backslash.
     unsigned emptyLineCount = 0;
     size_t triviaSkip = 0;
     bool beforeOperator = false;

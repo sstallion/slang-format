@@ -187,7 +187,14 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
 void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
     switch (t.kind) {
         case TriviaKind::EndOfLine:
-            emitTrivia(t);
+            // A newline escaped by a line comment continues the line, as a line continuation does,
+            // so the next line keeps its indentation.
+            if (std::exchange(commentEscapesNewline, false)) {
+                emitRawText(t.getRawText());
+            }
+            else {
+                emitTrivia(t);
+            }
             break;
         case TriviaKind::Whitespace:
             if (!formatEnabled || !atLineStart || depth == 0) {
@@ -196,7 +203,8 @@ void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
             break;
         case TriviaKind::BlockComment:
         case TriviaKind::LineComment:
-            // A line comment may end in a backslash that continues the macro body.
+            commentEscapesNewline = t.kind == TriviaKind::LineComment &&
+                                    t.getRawText().ends_with('\\');
             if (formatEnabled && atLineStart && depth > 0) {
                 emitIndent();
             }

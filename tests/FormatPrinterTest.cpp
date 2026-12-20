@@ -345,6 +345,28 @@ TEST(Directive, MacroBodyLineCommentContinuation) {
     // clang-format on
 }
 
+TEST(Directive, MacroBodyLineCommentIndentation) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        `define FOO begin \
+              // first \
+                x = 1; \
+              end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+        `define FOO begin \
+              // first \
+                x = 1; \
+              end
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(Directive, MacroBodyLineCommentSpacing) {
     const auto style = getDefaultStyle();
 
