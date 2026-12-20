@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `BasedOnStyle` style option.
+- `NewlineAtEndOfFile` style option, enabled by default. The newline of a line
+  continuation at the end of a file is kept, and none is added after a bare
+  backslash.
 
 ### Changed
 
@@ -31,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or not it spans several lines.
 - Wrapped arguments and closing parentheses are indented relative to the line
   that opened the argument list.
+- Trailing whitespace is removed from every line, including comments, macro
+  usages, and `slang-format off` regions, but not from triple-quoted strings.
+- Empty lines at the start and end of a file are removed.
 
 ### Removed
 
@@ -81,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are lexed, and a space is kept before and after an escaped identifier.
 - Swapping dimension bounds no longer leaves the range colon referring to freed
   memory.
+- The space or tab after a backslash at the end of a line is no longer removed,
+  which made the backslash continue the line.
 
 ## [0.4.0] - 2026-10-17
 
