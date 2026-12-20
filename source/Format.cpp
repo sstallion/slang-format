@@ -7,7 +7,6 @@
 #include "slang/format/Format.h"
 #include "slang/format/Style.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <istream>
 #include <iterator>
@@ -15,14 +14,59 @@
 #include <string>
 #include <string_view>
 
+#include <slang/parsing/ParserMetadata.h>
+#include <slang/parsing/Token.h>
+#include <slang/parsing/TokenKind.h>
+#include <slang/syntax/SyntaxNode.h>
 #include <slang/syntax/SyntaxTree.h>
 #include <slang/text/SourceManager.h>
 
 using namespace slang;
 using namespace slang::format;
+using namespace slang::parsing;
 using namespace slang::syntax;
 
 namespace {
+
+/// Describes how the last line of a file ends, as far as its final newline is concerned.
+enum class FileEnd {
+    Plain,       ///< A final newline can be added or removed.
+    Continued,   ///< A line continuation, whose newline must stay.
+    Unterminated ///< A bare backslash, which a newline would make a line continuation.
+};
+
+/// Returns how the last line ends if @p tok is the last token of the file.
+FileEnd fileEndAfter(Token tok) {
+    if (tok.kind == TokenKind::LineContinuation) {
+        return FileEnd::Continued;
+    }
+
+    return tok.kind == TokenKind::Unknown && tok.rawText() == "\\" ? FileEnd::Unterminated
+                                                                   : FileEnd::Plain;
+}
+
+/// Returns how the last line of the file ends, from the trivia of its end-of-file token @p eof.
+FileEnd classifyFileEnd(Token eof) {
+    auto end = FileEnd::Plain;
+    for (const auto& t : eof.trivia()) {
+        switch (t.kind) {
+            case TriviaKind::EndOfLine:
+            case TriviaKind::Whitespace:
+                break;
+            case TriviaKind::Directive:
+                end = fileEndAfter(t.syntax()->getLastToken());
+                break;
+            case TriviaKind::SkippedTokens:
+                end = t.getSkippedTokens().empty() ? FileEnd::Plain
+                                                   : fileEndAfter(t.getSkippedTokens().back());
+                break;
+            default:
+                end = FileEnd::Plain;
+                break;
+        }
+    }
+    return end;
+}
 
 std::string applyOneLineFormatOff(const std::string& output, const std::regex& re) {
     std::string result;
@@ -129,15 +173,16 @@ std::string reformat(std::string_view text, const Style& style) {
         result = applyOneLineFormatOff(result, re);
     }
 
+    // Trailing newlines are replaced by at most one, unless adding or removing it would change how
+    // a final backslash lexes.
     result.erase(0, result.find_first_not_of('\n'));
     const auto last = result.find_last_not_of('\n');
-    result.resize(last == std::string::npos ? 0 : std::min(result.size(), last + 2));
-
-    if (style.NewlineAtEndOfFile && !result.empty() && result.back() != '\n') {
-        result += '\n';
-    }
-    else if (!style.NewlineAtEndOfFile && !result.empty() && result.back() == '\n') {
-        result.pop_back();
+    result.resize(last == std::string::npos ? 0 : last + 1);
+    if (!result.empty()) {
+        const auto end = classifyFileEnd(tree->getMetadata().eofToken);
+        if (end == FileEnd::Continued || (end == FileEnd::Plain && style.NewlineAtEndOfFile)) {
+            result += '\n';
+        }
     }
 
     if (resolved == LineEndingStyle::CRLF) {

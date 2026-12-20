@@ -918,6 +918,10 @@ If `true`, end the output with a newline when its last line lacks one. If
 `false`, remove the newline that ends the last line. Empty output is not
 affected.
 
+The newline of a line continuation (a backslash followed by a newline) is kept,
+and no newline is added after a bare backslash that ends the file, since either
+change would alter how the backslash is lexed.
+
 ### OneLineFormatOffRegex
 
 Type: `string`

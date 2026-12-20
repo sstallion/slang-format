@@ -154,6 +154,63 @@ TEST(NewlineAtEndOfFile, Inserts) {
     // clang-format on
 }
 
+TEST(NewlineAtEndOfFile, KeepsAfterLineContinuation) {
+    auto style = getDefaultStyle();
+    style.NewlineAtEndOfFile = false;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \
+
+    )"), style), dedent(R"(
+        `define FOO 1 \
+    )"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, LineCommentInMacro) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \
+          // note \)"), style), dedent(R"(
+        `define FOO 1 \
+          // note \
+    )"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, LineCommentOutsideMacro) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1
+        // note \
+
+
+    )"), style), dedent(R"(
+        `define FOO 1
+        // note \
+    )"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, LineContinuation) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \
+
+
+    )"), style), dedent(R"(
+        `define FOO 1 \
+    )"));
+    // clang-format on
+}
+
 TEST(NewlineAtEndOfFile, Removes) {
     auto style = getDefaultStyle();
     style.NewlineAtEndOfFile = false;
@@ -165,6 +222,16 @@ TEST(NewlineAtEndOfFile, Removes) {
     )"), style), dedent(R"(
         module foo;
         endmodule)"));
+    // clang-format on
+}
+
+TEST(NewlineAtEndOfFile, UnterminatedBackslash) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \)"), style), dedent(R"(
+        `define FOO 1 \)"));
     // clang-format on
 }
 

@@ -217,8 +217,20 @@ around a `/* slang-format off */` comment that shares its line with code.
 Empty lines before the first content of the file or after its last separate
 nothing, so they are treated as cleanup, like trailing whitespace, not as
 layout: they are always removed, including in a format-off region that ends the
-file. clang-format instead caps them with `MaxEmptyLinesToKeep`, treating them as
-layout.
+file. clang-format instead caps them with `MaxEmptyLinesToKeep`, treating them
+as layout.
+
+The final newline follows the text of the file, as editors and other tools see
+it, except where adding or removing it would change how slang lexes a backslash.
+A backslash followed by a newline is a line continuation, while a bare backslash
+at the end of the file is an `Unknown` token, which slang reports as an error
+when it is part of a macro that is used. The newline of a line continuation is
+therefore kept even with `NewlineAtEndOfFile` disabled, and no newline is added
+after a bare backslash. Treating the newline of a line continuation in a macro
+body as escaped, and adding the final newline after it, would gain nothing:
+slang ends a macro body at the end of its buffer, so a macro in an included file
+cannot extend into the file that includes it, and tools that ensure a final
+newline would remove the resulting empty line.
 
 #### Macro Usages
 
