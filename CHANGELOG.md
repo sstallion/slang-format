@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OneStatementPerLine` splits classes, functions, and tasks, and places end
   keywords on their own lines even when the body is empty.
 - `default:` is no longer followed by a line break before a generate block.
+- Unknown options, unknown values of enumerated options, and duplicate options
+  in configuration files are reported as errors instead of being ignored.
+- Configuration errors name the option and its line and column in the file.
+- `CompactControlStatements` applies to `for` and `do` loops.
+- `OneStatementPerLine` keeps an empty statement body on the line of its
+  header.
+- Every statement at the depth of an alignment group breaks the group, whether
+  or not it spans several lines.
+- Wrapped arguments and closing parentheses are indented relative to the line
+  that opened the argument list.
 
 ### Removed
 
@@ -45,6 +55,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are no longer inserted in `slang-format off` regions.
 - Generate blocks starting on the line after a case label are indented level
   with the label.
+- Macro usages are printed in place of their expansions, so multi-token and
+  empty expansions no longer leak into or remove code from the output.
+- Comments inside macro bodies are kept, and spaced as trailing comments.
+- A line after a comment ending in a backslash in a macro body keeps its
+  indentation.
+- Code after a block comment that starts a line is separated by a space.
+- A comment after the only top-level item of a file starts at the top level.
+- Line breaks around argument lists are no longer duplicated with
+  `AlignAfterOpenParen` set to `AlwaysBreak` or `BlockIndent`.
+- With `AlignAfterOpenParen: Align`, arguments after a line break right after
+  the opening parenthesis use the continuation indentation.
+- Generate blocks starting on the line after an `if`, `else`, or `for` header
+  are indented level with the header.
+- Generate members without a block after an `if`, `else`, or `for` header are
+  indented one level.
+- The body of a `wait` statement is indented like other statement bodies.
+- The space between a label and `begin` after a loop header is kept.
+- A semicolon or comma that starts a line is indented.
+- Declaration alignment no longer depends on whether packed dimension alignment
+  is enabled.
+- Packed dimension alignment finds the range colon instead of the first colon,
+  so scoped names, nested ranges, and conditional operators are kept intact.
+- Spaces are no longer dropped where joining two tokens would change how they
+  are lexed, and a space is kept before and after an escaped identifier.
+- Swapping dimension bounds no longer leaves the range colon referring to freed
+  memory.
 
 ## [0.4.0] - 2026-10-17
 
