@@ -1,8 +1,8 @@
 // Copyright 2026 Steven Stallion
 // SPDX-License-Identifier: MIT
 
-#include "AlignAssignment.h"
 #include "Align.h"
+#include "AlignAssignment.h"
 #include "AlignClassifier.h"
 #include "AlignGroup.h"
 #include "AlignInference.h"
@@ -39,16 +39,12 @@ bool hasDepthDropBelow(const std::vector<LineInfo>& infos, GroupRange range, uns
 }
 
 bool hasFlatGap(const std::vector<LineInfo>& infos, GroupRange range, unsigned depth) {
-    bool hasGap = false;
     for (auto i = range.start + 1; i < range.end; i++) {
         if (infos[i].kind == Kind::Other && infos[i].depth == depth) {
-            hasGap = true;
-        }
-        else if (infos[i].depth > depth) {
-            return false;
+            return true;
         }
     }
-    return hasGap;
+    return false;
 }
 
 std::vector<size_t> assignSubRuns(const std::vector<LineInfo>& infos, GroupRange range) {

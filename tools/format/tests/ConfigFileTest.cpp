@@ -18,6 +18,110 @@
 using namespace slang::format;
 using slang::dedent;
 
+class ConfigError : public testing::Test {
+protected:
+    /// Returns the error reported when loading a configuration file containing @p content.
+    static std::string loadError(const std::string& content) {
+        const auto loader = makeFileLoader({{"/a/.slang-format", content}});
+        try {
+            loadConfig("/a", loader);
+        }
+        catch (const std::runtime_error& e) {
+            return e.what();
+        }
+
+        return {};
+    }
+};
+
+TEST_F(ConfigError, DuplicateNestedOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: true
+          Enabled: false
+    )")), "/a/.slang-format:3:3: duplicate option AlignConsecutiveDeclarations.Enabled");
+    // clang-format on
+}
+
+TEST_F(ConfigError, DuplicateOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        IndentWidth: 2
+        IndentWidth: 3
+    )")), "/a/.slang-format:2:1: duplicate option IndentWidth");
+    // clang-format on
+}
+
+TEST_F(ConfigError, InvalidBool) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: maybe
+    )")), "/a/.slang-format:2:12: invalid value for AlignConsecutiveDeclarations.Enabled: "
+          "expected true or false, got 'maybe'");
+    // clang-format on
+}
+
+TEST_F(ConfigError, InvalidEnum) {
+    EXPECT_EQ(loadError("RangeSpacing: [a]"),
+              "/a/.slang-format:1:15: invalid value for RangeSpacing: expected one of Always, "
+              "MatchSource, Never, Preserve, got a sequence");
+}
+
+TEST_F(ConfigError, InvalidMapping) {
+    EXPECT_EQ(loadError("SpaceBeforeParens: true"),
+              "/a/.slang-format:1:20: invalid value for SpaceBeforeParens: expected a mapping, "
+              "got 'true'");
+}
+
+TEST_F(ConfigError, InvalidString) {
+    EXPECT_EQ(loadError("OneLineFormatOffRegex: [a]"),
+              "/a/.slang-format:1:24: invalid value for OneLineFormatOffRegex: expected a string, "
+              "got a sequence");
+}
+
+TEST_F(ConfigError, InvalidUnsigned) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        # Project style
+
+        IndentWidth:   -1   # Comment
+    )")), "/a/.slang-format:3:16: invalid value for IndentWidth: expected an unsigned "
+          "integer, got '-1'");
+    // clang-format on
+}
+
+TEST_F(ConfigError, SyntaxError) {
+    EXPECT_EQ(loadError("IndentWidth: ["), "/a/.slang-format:1:1: end of sequence flow not found");
+}
+
+TEST_F(ConfigError, UnknownBasedOnStyle) {
+    EXPECT_EQ(loadError("BasedOnStyle: Unknown"),
+              "/a/.slang-format:1:15: invalid value for BasedOnStyle: expected one of Default, "
+              "got 'Unknown'");
+}
+
+TEST_F(ConfigError, UnknownEnumValue) {
+    EXPECT_EQ(loadError("RangeSpacing: Bogus"),
+              "/a/.slang-format:1:15: invalid value for RangeSpacing: expected one of Always, "
+              "MatchSource, Never, Preserve, got 'Bogus'");
+}
+
+TEST_F(ConfigError, UnknownNestedOption) {
+    // clang-format off
+    EXPECT_EQ(loadError(dedent(R"(
+        AlignConsecutiveDeclarations:
+          Enabled: true
+          NoSuchOption: true
+    )")), "/a/.slang-format:3:3: unknown option AlignConsecutiveDeclarations.NoSuchOption");
+    // clang-format on
+}
+
+TEST_F(ConfigError, UnknownOption) {
+    EXPECT_EQ(loadError("NoSuchOption: 1"), "/a/.slang-format:1:1: unknown option NoSuchOption");
+}
+
 TEST(DumpConfig, DefaultStyle) {
     // clang-format off
     EXPECT_EQ(dumpConfig(getDefaultStyle()), dedent(R"(
@@ -97,6 +201,7 @@ TEST(DumpConfig, DefaultStyle) {
           NamedEvents: false
         LineEnding: DeriveLF
         MaxEmptyLinesToKeep: 1
+        NewlineAtEndOfFile: true
         OneLineFormatOffRegex: ""
         OneStatementPerLine: true
         PackedDimensionBounds: Preserve
@@ -177,6 +282,7 @@ TEST(DumpConfig, RoundTrip) {
     original.InsertParens.NamedEvents = true;
     original.LineEnding = LineEndingStyle::LF;
     original.MaxEmptyLinesToKeep = 3;
+    original.NewlineAtEndOfFile = false;
     original.OneLineFormatOffRegex = ".*test.*";
     original.OneStatementPerLine = false;
     original.PackedDimensionBounds = DimensionBoundsStyle::LSBFirst;
@@ -226,13 +332,14 @@ TEST(LoadConfig, AppliesBasedOnStyle) {
     EXPECT_EQ(loadConfig("/a/b/c", loader), expected);
 }
 
+TEST(LoadConfig, LoadsEmptyFile) {
+    const auto loader = makeFileLoader({{"/a/b/c/.slang-format", ""}});
+    EXPECT_EQ(loadConfig("/a/b/c", loader), getDefaultStyle());
+}
+
 TEST(LoadConfig, LoadsFromCurrentDir) {
     const auto loader = makeFileLoader({{"/a/b/c/.slang-format", "{}"}});
-
-    auto expected = getDefaultStyle();
-    expected.ContinuationIndentWidth = 2;
-    expected.ParameterPortListIndentWidth = 2;
-    EXPECT_EQ(loadConfig("/a/b/c", loader), expected);
+    EXPECT_EQ(loadConfig("/a/b/c", loader), getDefaultStyle());
 }
 
 TEST(LoadConfig, RejectsUnknownBasedOnStyle) {
@@ -262,11 +369,13 @@ TEST(LoadConfig, StopsAtFirstMatch) {
 
 TEST(LoadConfig, WalksHierarchy) {
     const auto loader = makeFileLoader({{"/a/.slang-format", "{}"}});
+    EXPECT_EQ(loadConfig("/a/b/c", loader), getDefaultStyle());
+}
 
-    auto expected = getDefaultStyle();
-    expected.ContinuationIndentWidth = 2;
-    expected.ParameterPortListIndentWidth = 2;
-    EXPECT_EQ(loadConfig("/a/b/c", loader), expected);
+TEST(ParseConfig, AcceptsEmptyDocument) {
+    auto style = getDefaultStyle();
+    parseConfig(YAML::Load(""), style);
+    EXPECT_EQ(style, getDefaultStyle());
 }
 
 TEST(ParseConfig, AcceptsEmptyMap) {
@@ -408,11 +517,7 @@ TEST(ParseConfig, BasedOnStyle) {
     auto style = getDefaultStyle();
     style.IndentWidth = 4;
     parseConfig(YAML::Load("BasedOnStyle: Default"), style);
-
-    auto expected = getDefaultStyle();
-    expected.ContinuationIndentWidth = 2;
-    expected.ParameterPortListIndentWidth = 2;
-    EXPECT_EQ(style, expected);
+    EXPECT_EQ(style, getDefaultStyle());
 }
 
 TEST(ParseConfig, BasedOnStyleAppliesBeforeOtherKeys) {
@@ -572,6 +677,13 @@ TEST(ParseConfig, ContinuationIndentWidth) {
     EXPECT_EQ(style.ContinuationIndentWidth, 6U);
 }
 
+TEST(ParseConfig, ContinuationIndentWidthDefaultsToBaseStyle) {
+    auto style = getDefaultStyle();
+    parseConfig(YAML::Load("MaxEmptyLinesToKeep: 3"), style);
+    EXPECT_EQ(style.ContinuationIndentWidth, 4U);
+    EXPECT_EQ(style.ParameterPortListIndentWidth, 4U);
+}
+
 TEST(ParseConfig, ContinuationIndentWidthDefaultsToIndentWidth) {
     auto style = getDefaultStyle();
     parseConfig(YAML::Load("IndentWidth: 6"), style);
@@ -665,6 +777,12 @@ TEST(ParseConfig, MaxEmptyLinesToKeep) {
     auto style = getDefaultStyle();
     parseConfig(YAML::Load("MaxEmptyLinesToKeep: 2"), style);
     EXPECT_EQ(style.MaxEmptyLinesToKeep, 2U);
+}
+
+TEST(ParseConfig, NewlineAtEndOfFile) {
+    auto style = getDefaultStyle();
+    parseConfig(YAML::Load("NewlineAtEndOfFile: false"), style);
+    EXPECT_FALSE(style.NewlineAtEndOfFile);
 }
 
 TEST(ParseConfig, OneLineFormatOffRegex) {

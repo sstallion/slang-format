@@ -106,6 +106,7 @@ inline Style getDefaultStyle() {
                          .NamedEvents = false},
         .LineEnding = LineEndingStyle::DeriveLF,
         .MaxEmptyLinesToKeep = 1,
+        .NewlineAtEndOfFile = true,
         .OneLineFormatOffRegex = {},
         .OneStatementPerLine = true,
         .PackedDimensionBounds = DimensionBoundsStyle::Preserve,

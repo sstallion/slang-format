@@ -217,6 +217,30 @@ TEST(AlignTrailingComments, FormatOff) {
     // clang-format on
 }
 
+TEST(AlignTrailingComments, IgnoresInlineBlockComment) {
+    auto style = getDefaultStyle();
+    style.AlignTrailingComments = {};
+    style.AlignTrailingComments.Enabled = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          assign x = a /* c */ & b; // first
+          assign longname = 2; // second
+          assign y = "/* c */"; // third
+        endmodule
+    )"),
+                       style),
+              dedent(R"(
+        module foo;
+          assign x = a /* c */ & b;  // first
+          assign longname = 2;       // second
+          assign y = "/* c */";      // third
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignTrailingComments, LineWithoutCommentBreaksGroup) {
     auto style = getDefaultStyle();
     style.AlignTrailingComments = {};

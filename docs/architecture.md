@@ -152,6 +152,11 @@ This separation keeps each concern in its natural abstraction: the rewrite
 passes operate on tree structure, the formatting pass operates on token
 emission.
 
+A tree returned by a rewrite does not keep its input tree alive, so every token
+a pass reuses from its input must be cloned into the new tree (e.g. with
+`Token::deepClone()`); a token copied by value still refers to the memory of
+the input tree, which is freed once the next pass runs.
+
 #### Iterative Rewriting
 
 slang's syntax rewriter imposes a constraint: it applies all registered changes
@@ -191,6 +196,59 @@ define an explicit `Preserve` value; boolean options do not offer a pass-through
 mode. Line breaks (`EndOfLine` trivia) are unaffected by whitespace
 normalization.
 
+#### Trailing Whitespace
+
+Trailing spaces and tabs are removed from every line, with no option to keep
+them. This includes text that is otherwise printed as written: comments, macro
+usages, skipped source, and format-off regions. Trailing whitespace carries no
+meaning in SystemVerilog, with two exceptions. A triple-quoted string literal is
+a single token and is left untouched. A backslash followed by a newline is a
+line continuation, while a backslash followed by a space or tab is not, so the
+first space or tab after a backslash is kept and only the rest is removed.
+Otherwise, removing it would extend a macro body onto the next line, or turn an
+error into valid code. The rule applies to text, not tokens, so it also covers a
+line comment that ends a line of a macro body, and a string literal. It keeps
+one space or tab that is not needed after an escaped identifier ending in a
+backslash, which whitespace ends either way.
+
+Format-off regions are not an exception because their purpose is to preserve
+the user's layout choices, not to leave the source untouched byte for byte, for
+example for compatibility with a processing pipeline, which is a matter for
+command-line options. Invisible whitespace is not treated as a choice. Exempting
+format-off regions would also raise corner cases that are not worth handling,
+such as trailing whitespace on the line of the `// slang-format off` comment, or
+around a `/* slang-format off */` comment that shares its line with code.
+
+#### Empty Lines at the Edges of the File
+
+Empty lines before the first content of the file or after its last separate
+nothing, so they are treated as cleanup, like trailing whitespace, not as
+layout: they are always removed, including in a format-off region that ends the
+file. clang-format instead caps them with `MaxEmptyLinesToKeep`, treating them
+as layout.
+
+The final newline follows the text of the file, as editors and other tools see
+it, except where adding or removing it would change how slang lexes a backslash.
+A backslash followed by a newline is a line continuation, while a bare backslash
+at the end of the file is an `Unknown` token, which slang reports as an error
+when it is part of a macro that is used. The newline of a line continuation is
+therefore kept even with `NewlineAtEndOfFile` disabled, and no newline is added
+after a bare backslash. Treating the newline of a line continuation in a macro
+body as escaped, and adding the final newline after it, would gain nothing:
+slang ends a macro body at the end of its buffer, so a macro in an included file
+cannot extend into the file that includes it, and tools that ensure a final
+newline would remove the resulting empty line.
+
+#### Macro Usages
+
+slang expands macros during parsing, so the syntax tree holds the tokens of each
+expansion rather than the macro usage. The usage is attached as directive trivia
+to the first token of the expansion, or to the next token if the expansion is
+empty. The formatter prints the usage as written, arguments included, as if it
+were a single token, and skips every token whose location is in a macro
+expansion. No line break is inserted inside an expansion, and layout decisions
+do not depend on its contents, since neither would be visible in the output.
+
 #### Statement Breaks and Block Break Style
 
 The `OneStatementPerLine` option inserts line breaks between same-line
@@ -222,8 +280,11 @@ limit. A shared `visitArgumentList()` helper handles all `ArgumentListSyntax`
 nodes. The `Align` mode uses an absolute-column indentation mode
 (`parenAlignColumn()`) that overrides normal indentation and emits spaces to the
 column immediately after the opening parenthesis, producing Verible-style
-alignment. The `BinPackArguments` option controls whether wrapped arguments are
-greedy-filled or placed one per line.
+alignment. Otherwise, wrapped arguments are indented relative to the line that
+opened the argument list, which `visitArgumentList()` records on entry and
+restores on exit, so nested lists form a stack; a closing parenthesis that
+starts a line returns to that line's indentation. The `BinPackArguments` option
+controls whether wrapped arguments are greedy-filled or placed one per line.
 
 The formatter therefore has four indentation modes: primary, continuation,
 port-item, and the absolute-column mode used by `Align`.
@@ -238,10 +299,12 @@ knowledge of multiple adjacent lines to compute the maximum column width, which
 is incompatible with the single-pass tree walk where each token is emitted
 independently. The tree walk populates a per-line `LineMetadata` record as a
 side channel alongside the formatted output. Each record carries the line's
-syntactic kind and AST nesting depth. The alignment passes consume this metadata
-for line classification and group formation. Position extraction for column
-alignment is still performed by text scanning, since preceding alignment passes
-may insert padding that shifts column positions from their original values.
+syntactic kind and the AST nesting depth of its first token, so that a body on
+the line of its header does not make the line nested. The alignment passes
+consume this metadata for line classification and group formation. Position
+extraction for column alignment is still performed by text scanning, since
+preceding alignment passes may insert padding that shifts column positions from
+their original values.
 
 `applyAlignConsecutive()` drives group formation while delegating break, start,
 and alignment decisions to per-alignment-type callbacks passed as

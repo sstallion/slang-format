@@ -276,6 +276,22 @@ TEST(BinPackPortConnections, EnabledPreservesNewlines) {
     // clang-format on
 }
 
+TEST(ExplicitAnsiPort, KeepsSpaceAfterDirection) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo (input .a(x), output   .b(y));
+          logic x, y;
+        endmodule
+    )"), style), dedent(R"(
+        module foo (input .a(x), output .b(y));
+          logic x, y;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(ModportItem, NoSpaceBeforeParen) {
     const auto style = getDefaultStyle();
 

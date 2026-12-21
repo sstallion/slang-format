@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <slang/parsing/Token.h>
@@ -18,6 +19,8 @@
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/syntax/SyntaxTree.h>
 #include <slang/syntax/SyntaxVisitor.h>
+#include <slang/text/SourceManager.h>
+#include <slang/util/BumpAllocator.h>
 
 namespace slang::format {
 
@@ -79,9 +82,11 @@ public:
     void handle(const slang::syntax::DistWeightSyntax& dw);
     void handle(const slang::syntax::DoWhileStatementSyntax& loop);
     void handle(const slang::syntax::ElabSystemTaskSyntax& task);
+    void handle(const slang::syntax::ElementSelectSyntax& select);
     void handle(const slang::syntax::EnumTypeSyntax& e);
     void handle(const slang::syntax::EqualsTypeClauseSyntax& clause);
     void handle(const slang::syntax::EqualsValueClauseSyntax& clause);
+    void handle(const slang::syntax::ExplicitAnsiPortSyntax& port);
     void handle(const slang::syntax::ForLoopStatementSyntax& loop);
     void handle(const slang::syntax::ForeachLoopStatementSyntax& loop);
     void handle(const slang::syntax::ForeverStatementSyntax& loop);
@@ -107,6 +112,7 @@ public:
     void handle(const slang::syntax::NamedLabelSyntax& label);
     void handle(const slang::syntax::NamedParamAssignmentSyntax& param);
     void handle(const slang::syntax::NamedPortConnectionSyntax& conn);
+    void handle(const slang::syntax::NamedTypeSyntax& type);
     void handle(const slang::syntax::NetAliasSyntax& alias);
     void handle(const slang::syntax::NetDeclarationSyntax& decl);
     void handle(const slang::syntax::NetTypeDeclarationSyntax& decl);
@@ -147,25 +153,46 @@ public:
     void handle(const slang::syntax::UserDefinedNetDeclarationSyntax& decl);
     void handle(const slang::syntax::ValueRangeExpressionSyntax& vr);
     void handle(const slang::syntax::VariableDimensionSyntax& dim);
+    void handle(const slang::syntax::WaitStatementSyntax& stmt);
+
+    /// Visits the dimension @p node with the packed or unpacked spacing rules selected by @p
+    /// unpacked.
+    void visitDimension(const slang::syntax::SyntaxNode& node, bool unpacked);
+
+    /// Visits the name of a user-defined type, treating its selects (e.g. `t [3:0]`) as packed
+    /// dimensions.
+    void visitTypeName(const slang::syntax::NameSyntax& name);
     void handle(const slang::syntax::WildcardPortListSyntax& p);
 
 private:
     const Style& style;
+    const slang::SourceManager* sourceManager = nullptr; ///< Source manager of the printed tree.
+    slang::BumpAllocator alloc;                          ///< Storage for synthesized tokens.
     std::string output;
     std::vector<LineMetadata> lineMetadata;
     LineMetadata currentLineMeta;
     size_t outputLineNumber = 0; ///< Current output line number (number of newlines written).
     size_t lineStart = 0;        ///< Index into output where the current line begins.
     unsigned depth = 0;
-    unsigned lineDepth = 0;        ///< Depth when content was last emitted on the current line.
+    unsigned lineDepth = 0; ///< Depth when the first content of the current line was emitted.
     unsigned parenAlignColumn = 0; ///< Absolute column for paren-aligned argument indentation.
+    std::optional<size_t>
+        bracketIndent; ///< Indentation of the line that opened the innermost argument list, if any.
     bool atLineStart = true;
     bool nextIsPrimary = true;
     bool portItemNextIndent = false;
     bool formatEnabled = true;
+    bool inExpansion = false; ///< True from a macro expansion until the next token from the source.
+    char blankAfterBackslash =
+        '\0'; ///< The whitespace character after a backslash ending the output, if any.
+    bool commentEscapesNewline =
+        false; ///< True after a macro body line comment ending in a backslash.
     unsigned emptyLineCount = 0;
     size_t triviaSkip = 0;
     bool beforeOperator = false;
+    size_t pendingBlockComment =
+        std::string::npos; ///< Output position of a block comment that may end the line.
+    bool lineStartBlockComment = false; ///< True after a block comment that starts the line.
     bool suppressSeparator = false;
     unsigned bracketDepth = 0;
     bool inPackedDimension = false;
@@ -187,7 +214,9 @@ private:
 
     AfterTokenFlags after;
     slang::parsing::TokenKind lastTokenKind = slang::parsing::TokenKind::Unknown;
-    bool skipExpandedToken = false;
+    std::string_view lastTokenText; ///< The text of the last printed token.
+    bool lastTokenIsBasedValue =
+        false; ///< True if the last printed token is the value of a based literal.
     bool skipSpacingCapture = false;
     bool spaceBeforeCloseBracePending = false;
     bool spaceBeforeCloseBracketPending = false;
@@ -204,19 +233,33 @@ private:
     /// Forces a statement break before @p tok when OneStatementPerLine is enabled.
     void forceStatementBreak(slang::parsing::Token tok);
 
+    /// Returns true if @p body is a statement that OneStatementPerLine places on its own line, that
+    /// is neither a block nor an empty statement.
+    [[nodiscard]] static bool isBareBody(const slang::syntax::SyntaxNode& body);
+
     /// Returns true if a break should be inserted before a conditional body that is not a block
     /// statement.
     [[nodiscard]] bool shouldBreakConditionalBody(const slang::syntax::SyntaxNode& body) const;
 
-    /// Returns true if a conditional body fits on the current line with compaction enabled.
-    [[nodiscard]] bool shouldCompactConditionalBody(const slang::syntax::SyntaxNode& body) const;
+    /// Returns true if a conditional body, followed by @p trailing columns, fits on the current
+    /// line with compaction enabled.
+    [[nodiscard]] bool shouldCompactConditionalBody(const slang::syntax::SyntaxNode& body,
+                                                    std::size_t trailing = 0) const;
 
     /// Returns true if adjacent time-units declarations should be compacted.
     [[nodiscard]] bool shouldCompactTimeUnits(const slang::syntax::MemberSyntax* prev,
                                               const slang::syntax::MemberSyntax* curr) const;
 
-    /// Strips trailing spaces from output and emits a newline.
+    /// Strips trailing spaces and tabs from output and emits a newline.
     void forceNewline();
+
+    /// Starts a new line before @p tok if OneStatementPerLine is set and @p tok does not already
+    /// start one.
+    void breakBeforeOneStatementPerLine(slang::parsing::Token tok);
+
+    /// Starts a new line before @p tok unless it already starts one, keeping comments before @p tok
+    /// on the current line as trailing comments.
+    void breakBefore(slang::parsing::Token tok);
 
     /// Inserts a blank line before @p firstToken unless one already exists.
     void insertBlankLineBefore(slang::parsing::Token firstToken);
@@ -227,11 +270,52 @@ private:
     /// Emits a single trivia element.
     void emitTrivia(const slang::parsing::Trivia& t);
 
+    /// Emits whitespace trivia @p t as written in a format-off region; otherwise, records its first
+    /// character if it follows a backslash.
+    void emitWhitespace(const slang::parsing::Trivia& t);
+
+    /// Appends the whitespace character that followed a backslash ending the line, if any.
+    void keepBlankAfterBackslash();
+
+    /// Emits a space before @p raw if the last printed token and @p raw would otherwise lex
+    /// differently.
+    void keepTokensApart(std::string_view raw, bool wasLineStart);
+
     /// Emits raw text, tracking newlines.
     void emitRawText(std::string_view raw);
 
+    /// Records the depth of the current line if it has no content yet, and marks it as having
+    /// content.
+    void markLineContent();
+
     /// Emits preprocessor directive trivia.
     void emitDirectiveTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits trivia @p t found between the tokens of a directive, keeping its comments and line
+    /// breaks.
+    void emitDirectiveInnerTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits the macro usage in @p t as a single token, written as in the source.
+    void emitMacroUsage(const slang::parsing::Trivia& t);
+
+    /// Returns true if @p tok was produced by a macro expansion.
+    bool isExpanded(slang::parsing::Token tok) const;
+
+    /// Emits a token produced by a macro expansion. Only the macro usage, carried by the first
+    /// token of the expansion, is printed.
+    void emitExpandedToken(slang::parsing::Token tok);
+
+    /// Emits the tokens or syntax that the parser skipped in @p t exactly as written in the source.
+    void emitSkippedTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits @p node and its trivia exactly as written in the source; see emitVerbatim(Token,
+    /// bool&) for @p reindent.
+    void emitVerbatim(const slang::syntax::SyntaxNode& node, bool& reindent);
+
+    /// Emits @p tok and its trivia exactly as written in the source. While @p reindent is true,
+    /// leading whitespace and line breaks are replaced by the current indentation, after which @p
+    /// reindent is cleared.
+    void emitVerbatim(slang::parsing::Token tok, bool& reindent);
 
     /// Returns true if the formatter is inside a dimension context.
     [[nodiscard]] bool inDimension() const;
@@ -248,7 +332,7 @@ private:
     /// Normalizes whitespace before a closing bracket, brace, or paren.
     void normalizeBeforeClose(slang::parsing::TokenKind kind);
 
-    /// Strips trailing spaces from the current line.
+    /// Strips trailing spaces and tabs from the current line.
     void stripTrailingSpaces();
 
     /// Appends one space unless formatting is disabled, the output is at the start of a line, or it
@@ -281,14 +365,28 @@ private:
     /// Returns the indentation width for the current line.
     [[nodiscard]] size_t indentWidth() const;
 
+    /// Returns the indentation of the current output line.
+    [[nodiscard]] size_t currentLineIndent() const;
+
     /// Emits indentation for the current line.
     void emitIndent();
 
     /// Emits deferred spaces from after-token flags.
     void emitDeferredSpaces();
 
-    /// Pads output with spaces before a trailing comment.
-    void padBeforeTrailingComment();
+    /// Pads output with spaces before the trailing comment that starts at @p pos.
+    void padBeforeTrailingComment(size_t pos);
+
+    /// Replaces the spacing before a line comment in a macro body with the spacing of a trailing
+    /// comment, unless the comment starts its line.
+    void padBeforeMacroBodyComment();
+
+    /// Resolves the pending block comment: pads it as a trailing comment if @p lineEnds, or
+    /// separates it from the token that follows it on the same line otherwise.
+    void resolvePendingBlockComment(bool lineEnds);
+
+    /// Emits the spacing before a comment that follows code on the same line.
+    void spaceBeforeComment(slang::parsing::TriviaKind kind);
 
     /// Emits a separator between tokens when necessary.
     void emitSeparator(slang::parsing::Token tok);
@@ -374,13 +472,17 @@ private:
     /// Visits a statement body with appropriate indentation.
     void visitBody(const slang::syntax::StatementSyntax& body);
 
+    /// Visits the body of a generate construct, indenting a member that is not a generate block one
+    /// level, as visitBody() does for a statement.
+    void visitGenerateBody(const slang::syntax::SyntaxNode& body);
+
     /// Visits a procedural block body, unwrapping timing controls.
     void visitProceduralBody(const slang::syntax::StatementSyntax& stmt, BlockBreakStyle brkStyle);
 
     /// Returns true if a break should be inserted after a procedural keyword.
-    static bool shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
-                                           const slang::syntax::StatementSyntax& body,
-                                           bool oneStatementPerLine);
+    bool shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
+                                    const slang::syntax::StatementSyntax& body,
+                                    bool oneStatementPerLine) const;
 
     /// Returns true if a break should be inserted before a procedural keyword.
     static bool shouldBreakBeforeProcedural(BlockBreakStyle brkStyle,
@@ -390,12 +492,18 @@ private:
     /// Visits a case item clause with appropriate indentation.
     void visitCaseItemClause(const slang::syntax::SyntaxNode& clause);
 
-    /// Visits members of a scoped construct.
+    /// Visits members of a scoped construct. If @p onePerLine is set, OneStatementPerLine places
+    /// each member and the end keyword on their own lines.
     template<typename ListT>
     void visitMembers(const ListT& members, slang::parsing::Token endTok,
-                      const slang::syntax::NamedBlockClauseSyntax* blockName) {
+                      const slang::syntax::NamedBlockClauseSyntax* blockName,
+                      bool onePerLine = false) {
         depth++;
         for (auto* member : members) {
+            if (onePerLine) {
+                breakBeforeOneStatementPerLine(member->getFirstToken());
+            }
+
             nextIsPrimary = true;
             member->visit(*this);
         }
@@ -404,6 +512,10 @@ private:
         emitEndTokenTrivia(endTok);
 
         depth--;
+        if (onePerLine) {
+            breakBeforeOneStatementPerLine(endTok);
+        }
+
         nextIsPrimary = true;
         emitToken(endTok);
         if (blockName != nullptr) {

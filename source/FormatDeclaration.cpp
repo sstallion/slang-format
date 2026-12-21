@@ -10,6 +10,7 @@
 
 #include <slang/parsing/TokenKind.h>
 #include <slang/syntax/AllSyntax.h>
+#include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 
 using namespace slang;
@@ -393,19 +394,54 @@ void FormatPrinter::handle(const UserDefinedNetDeclarationSyntax& decl) {
     emitToken(decl.semi);
 }
 
-void FormatPrinter::handle(const VariableDimensionSyntax& dim) {
+void FormatPrinter::handle(const ElementSelectSyntax& select) {
+    // A select inside a dimension (e.g. `[W[0]:0]`) is an expression, not a dimension.
     auto saved = std::pair{inPackedDimension, inUnpackedDimension};
-    if (lastTokenKind == TokenKind::Identifier) {
-        inUnpackedDimension = true;
+    inPackedDimension = false;
+    inUnpackedDimension = false;
+    visitDefault(select);
+    std::tie(inPackedDimension, inUnpackedDimension) = saved;
+}
+
+void FormatPrinter::handle(const NamedTypeSyntax& type) {
+    visitTypeName(*type.name);
+}
+
+void FormatPrinter::handle(const VariableDimensionSyntax& dim) {
+    // Dimensions that follow a name belong to a declarator and are unpacked; the packed dimensions
+    // of a user-defined type are selects on the type name instead (see visitTypeName).
+    const auto unpacked = lastTokenKind == TokenKind::CloseBracket
+                              ? afterUnpackedDimCloseBracket
+                              : lastTokenKind == TokenKind::Identifier;
+    visitDimension(dim, unpacked);
+}
+
+void FormatPrinter::visitTypeName(const NameSyntax& name) {
+    if (name.kind == SyntaxKind::ScopedName) {
+        const auto& scoped = name.as<ScopedNameSyntax>();
+        scoped.left->visit(*this);
+        emitToken(scoped.separator);
+        visitTypeName(*scoped.right);
+        return;
     }
-    else if (lastTokenKind == TokenKind::CloseBracket) {
-        inPackedDimension = afterPackedDimCloseBracket;
-        inUnpackedDimension = afterUnpackedDimCloseBracket;
+
+    if (name.kind == SyntaxKind::IdentifierSelectName) {
+        const auto& selectName = name.as<IdentifierSelectNameSyntax>();
+        emitToken(selectName.identifier);
+        for (const auto* select : selectName.selectors) {
+            visitDimension(*select, false);
+        }
+        return;
     }
-    else {
-        inPackedDimension = true;
-    }
-    visitDefault(dim);
+
+    name.visit(*this);
+}
+
+void FormatPrinter::visitDimension(const SyntaxNode& node, bool unpacked) {
+    auto saved = std::pair{inPackedDimension, inUnpackedDimension};
+    inPackedDimension = !unpacked;
+    inUnpackedDimension = unpacked;
+    visitDefault(node);
     std::tie(inPackedDimension, inUnpackedDimension) = saved;
 }
 

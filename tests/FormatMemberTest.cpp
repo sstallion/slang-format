@@ -88,6 +88,46 @@ TEST(BreakAfterAlways, AlwaysTimingControl) {
     // clang-format on
 }
 
+TEST(BreakAfterAlways, Comments) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          always_comb /* a */ begin x = 1; y = 2; end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          always_comb  /* a */
+          begin
+            x = 1;
+            y = 2;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(BreakAfterAlways, FormatOff) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          // slang-format off
+          always_comb begin x = 1; y = 2; end
+          // slang-format on
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          // slang-format off
+          always_comb begin x = 1; y = 2; end
+          // slang-format on
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(BreakAfterAlways, Never) {
     auto style = getDefaultStyle();
     style.BreakAfterAlways = BlockBreakStyle::Never;
@@ -1346,6 +1386,164 @@ TEST(FunctionDeclaration, Body) {
             return a + b;
           endfunction
         endpackage
+    )"));
+    // clang-format on
+}
+
+TEST(GenerateBlock, BeginOnNextLineAfterElse) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P) begin
+        assign a = 1;
+        end
+        else
+        begin
+        assign b = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P) begin
+            assign a = 1;
+          end
+          else
+          begin
+            assign b = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(GenerateBlock, BeginOnNextLineAfterFor) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        for (genvar i = 0; i < 2; i++)
+        begin : g
+        assign a[i] = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          for (genvar i = 0; i < 2; i++)
+          begin : g
+            assign a[i] = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(GenerateBlock, BeginOnNextLineAfterIf) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        begin : g
+        assign a = 1;
+        end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+          begin : g
+            assign a = 1;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(IfGenerate, BareMemberAfterElse) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P) begin
+        assign a = 1;
+        end
+        else
+        assign a = 0;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P) begin
+            assign a = 1;
+          end
+          else
+            assign a = 0;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(IfGenerate, BareMemberOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        assign a = 1;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+            assign a = 1;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(IfGenerate, ElseIf) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        if (P)
+        assign a = 1;
+        else if (Q)
+        assign a = 2;
+        else
+        assign a = 0;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          if (P)
+            assign a = 1;
+          else if (Q)
+            assign a = 2;
+          else
+            assign a = 0;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(LoopGenerate, BareMemberOnNextLine) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        for (genvar i = 0; i < 2; i++)
+        assign a[i] = 1;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          for (genvar i = 0; i < 2; i++)
+            assign a[i] = 1;
+        endmodule
     )"));
     // clang-format on
 }

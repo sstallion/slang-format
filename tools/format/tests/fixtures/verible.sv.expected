@@ -28,7 +28,7 @@ package tort_pkg;
 
   parameter  int unsigned       DEFAULT_WIDTH = 32;
   localparam int unsigned       ADDR_W        = 12;
-  localparam bit          [7:0] MAGIC         = 8'hA5;
+  localparam logic        [7:0] MAGIC         = 8'hA5;
   localparam string             BANNER        = "tort";
 
   typedef enum logic [2:0] {
@@ -479,8 +479,7 @@ module tort_top #(
       32, 64: begin : g_dw_wide
         assign width_tag = 2'd2;
       end : g_dw_wide
-      default:
-      begin : g_dw_other
+      default: begin : g_dw_other
         assign width_tag = 2'd3;
       end : g_dw_other
     endcase

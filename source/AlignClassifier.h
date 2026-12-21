@@ -34,7 +34,8 @@ size_t skipSpaces(std::string_view line, size_t pos);
 /// Returns the position before any run of spaces ending at @p pos.
 size_t trimTrailingSpaces(std::string_view line, size_t pos);
 
-/// Returns the position of a trailing comment in @p line, or npos if none is present.
+/// Returns the position of the comment that ends @p line, or npos if the line does not end with a
+/// comment.
 size_t findTrailingComment(std::string_view line);
 
 /// Classifies every line of formatted output, combining text scanning with tree-walk metadata.

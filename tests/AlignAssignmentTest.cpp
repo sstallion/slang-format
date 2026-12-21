@@ -242,7 +242,7 @@ TEST(AlignConsecutiveAssignments, BlockingAssignments) {
     // clang-format on
 }
 
-TEST(AlignConsecutiveAssignments, CaseStatementDoesNotBreakGroup) {
+TEST(AlignConsecutiveAssignments, CaseStatementBreaksGroup) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveAssignments = {};
     style.AlignConsecutiveAssignments.Enabled = true;
@@ -263,7 +263,7 @@ TEST(AlignConsecutiveAssignments, CaseStatementDoesNotBreakGroup) {
     )"), style), dedent(R"(
         module foo;
           always_comb begin
-            x        = 1;
+            x = 1;
             case (state)
               STATE_A: a = 1;
               STATE_B: a = 2;
@@ -561,7 +561,7 @@ TEST(AlignConsecutiveAssignments, HierarchicalLHS) {
     // clang-format on
 }
 
-TEST(AlignConsecutiveAssignments, IfStatementDoesNotBreakGroup) {
+TEST(AlignConsecutiveAssignments, IfStatementBreaksGroup) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveAssignments = {};
     style.AlignConsecutiveAssignments.Enabled = true;
@@ -586,7 +586,7 @@ TEST(AlignConsecutiveAssignments, IfStatementDoesNotBreakGroup) {
               dedent(R"(
         module foo;
           always_comb begin
-            x        = 1;
+            x = 1;
             if (cond) begin
               y = 2;
             end
@@ -646,6 +646,37 @@ TEST(AlignConsecutiveAssignments, NonblockingAssignments) {
           always_ff @(posedge clk) begin
             a        <= 1;
             longname <= 2;
+          end
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignConsecutiveAssignments, OneLineControlStatementBreaksGroup) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveAssignments = {};
+    style.AlignConsecutiveAssignments.Enabled = true;
+    style.AlignConsecutiveDeclarations = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1;
+            if (cond) y = 2;
+            longname = 3;
+            while (cond);
+            z = 4;
+          end
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          always_comb begin
+            x = 1;
+            if (cond) y = 2;
+            longname = 3;
+            while (cond);
+            z = 4;
           end
         endmodule
     )"));
