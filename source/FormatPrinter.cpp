@@ -4,6 +4,7 @@
 #include "FormatPrinter.h"
 #include "TokenHelper.h"
 
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -30,11 +31,22 @@ bool isBlank(char ch) {
     return ch == ' ' || ch == '\t';
 }
 
+/// Returns the size of @p text without its trailing spaces and tabs after @p start, keeping the one
+/// that follows a backslash, which lexes differently without it.
+size_t trimmedSize(std::string_view text, size_t start = 0) {
+    auto size = text.size();
+    while (size > start && isBlank(text[size - 1])) {
+        size--;
+    }
+    if (size < text.size() && size > 0 && text[size - 1] == '\\') {
+        size++;
+    }
+    return size;
+}
+
 /// Removes the spaces and tabs at the end of @p text.
 void trimEnd(std::string& text) {
-    while (!text.empty() && isBlank(text.back())) {
-        text.pop_back();
-    }
+    text.resize(trimmedSize(text));
 }
 
 /// Returns @p text without the spaces and tabs that end each of its lines but the last.
@@ -244,12 +256,12 @@ void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
 }
 
 void FormatPrinter::padBeforeMacroBodyComment() {
-    const auto content = output.find_last_not_of(" \t");
-    if (content == std::string::npos || output[content] == '\n') {
+    const auto size = trimmedSize(output);
+    if (size == 0 || output[size - 1] == '\n') {
         return;
     }
 
-    output.resize(content + 1);
+    output.resize(size);
     padBeforeTrailingComment(output.size());
 }
 
@@ -494,6 +506,23 @@ void FormatPrinter::keepTokensApart(std::string_view raw, bool wasLineStart) {
     }
 }
 
+void FormatPrinter::emitWhitespace(const Trivia& t) {
+    if (!formatEnabled) {
+        output += t.getRawText();
+    }
+    else if (!atLineStart && output.ends_with('\\')) {
+        blankAfterBackslash = t.getRawText().front();
+    }
+}
+
+void FormatPrinter::keepBlankAfterBackslash() {
+    // A backslash followed by whitespace lexes differently from one followed by a newline.
+    if (blankAfterBackslash != '\0' && output.ends_with('\\')) {
+        output += blankAfterBackslash;
+    }
+    blankAfterBackslash = '\0';
+}
+
 void FormatPrinter::emitTrivia(const Trivia& t) {
     if (t.kind == TriviaKind::EndOfLine) {
         beforeOperator = false;
@@ -519,6 +548,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
             emptyLineCount = 0;
             resolvePendingBlockComment(true);
             stripTrailingSpaces();
+            keepBlankAfterBackslash();
             output += '\n';
             finalizeLine();
             lineStart = output.size();
@@ -528,9 +558,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
     }
 
     if (t.kind == TriviaKind::Whitespace) {
-        if (!formatEnabled) {
-            output += t.getRawText();
-        }
+        emitWhitespace(t);
         return;
     }
 
@@ -846,6 +874,7 @@ FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {
 
     // The last line has no line break to strip its trailing whitespace.
     stripTrailingSpaces();
+    keepBlankAfterBackslash();
     return {.output = std::move(output), .lineMetadata = std::move(lineMetadata)};
 }
 
@@ -867,9 +896,7 @@ bool FormatPrinter::shouldSuppressBlankLine() {
 }
 
 void FormatPrinter::stripTrailingSpaces() {
-    while (output.size() > lineStart && isBlank(output.back())) {
-        output.pop_back();
-    }
+    output.resize(trimmedSize(output, lineStart));
 }
 
 void FormatPrinter::updateAfterTokenFlags(Token tok) {

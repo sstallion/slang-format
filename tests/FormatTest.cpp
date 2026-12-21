@@ -235,6 +235,17 @@ TEST(NewlineAtEndOfFile, UnterminatedBackslash) {
     // clang-format on
 }
 
+TEST(NewlineAtEndOfFile, WhitespaceAfterBackslash) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \)" "  "), style), dedent(R"(
+        `define FOO 1 \)" " " R"(
+    )"));
+    // clang-format on
+}
+
 // clang-format off
 TEST(OneLineFormatOffRegex, SkipsMatchingLine) {
     auto style = getDefaultStyle();

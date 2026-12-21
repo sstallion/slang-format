@@ -2509,6 +2509,38 @@ TEST(SpacesInParens, Removes) {
     // clang-format on
 }
 
+TEST(TrailingWhitespace, AfterBackslash) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 \)" "\t " R"(
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        `define FOO 1 \)" "\t" R"(
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(TrailingWhitespace, AfterBackslashInLineComment) {
+    const auto style = getDefaultStyle();
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        `define FOO 1 // note \)" "  " R"(
+        module foo;
+        endmodule
+    )"), style), dedent(R"(
+        `define FOO 1  // note \)" " " R"(
+        module foo;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(TrailingWhitespace, BlockComment) {
     const auto style = getDefaultStyle();
 

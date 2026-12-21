@@ -183,6 +183,8 @@ private:
     bool portItemNextIndent = false;
     bool formatEnabled = true;
     bool inExpansion = false; ///< True from a macro expansion until the next token from the source.
+    char blankAfterBackslash =
+        '\0'; ///< The whitespace character after a backslash ending the output, if any.
     bool commentEscapesNewline =
         false; ///< True after a macro body line comment ending in a backslash.
     unsigned emptyLineCount = 0;
@@ -267,6 +269,13 @@ private:
 
     /// Emits a single trivia element.
     void emitTrivia(const slang::parsing::Trivia& t);
+
+    /// Emits whitespace trivia @p t as written in a format-off region; otherwise, records its first
+    /// character if it follows a backslash.
+    void emitWhitespace(const slang::parsing::Trivia& t);
+
+    /// Appends the whitespace character that followed a backslash ending the line, if any.
+    void keepBlankAfterBackslash();
 
     /// Emits a space before @p raw if the last printed token and @p raw would otherwise lex
     /// differently.

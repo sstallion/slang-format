@@ -63,7 +63,8 @@ with a processing pipeline. Invisible whitespace is not a layout choice, so
 disabling formatting suspends layout, not whitespace cleanup, which applies to
 the whole file:
 
-- Trailing whitespace is removed from every line.
+- Trailing whitespace is removed from every line, except the first space or
+  tab after a backslash, which keeps the backslash from escaping the newline.
 - [NewlineAtEndOfFile](#newlineatendoffile) ends the file with a newline or
   removes it.
 - The empty lines at the start and end of the file are removed.

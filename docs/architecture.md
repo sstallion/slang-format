@@ -201,8 +201,15 @@ normalization.
 Trailing spaces and tabs are removed from every line, with no option to keep
 them. This includes text that is otherwise printed as written: comments, macro
 usages, skipped source, and format-off regions. Trailing whitespace carries no
-meaning in SystemVerilog, except inside a triple-quoted string literal, which is
-a single token and is left untouched.
+meaning in SystemVerilog, with two exceptions. A triple-quoted string literal is
+a single token and is left untouched. A backslash followed by a newline is a
+line continuation, while a backslash followed by a space or tab is not, so the
+first space or tab after a backslash is kept and only the rest is removed.
+Otherwise, removing it would extend a macro body onto the next line, or turn an
+error into valid code. The rule applies to text, not tokens, so it also covers a
+line comment that ends a line of a macro body, and a string literal. It keeps
+one space or tab that is not needed after an escaped identifier ending in a
+backslash, which whitespace ends either way.
 
 Format-off regions are not an exception because their purpose is to preserve
 the user's layout choices, not to leave the source untouched byte for byte, for

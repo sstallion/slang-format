@@ -51,7 +51,10 @@ FileEnd classifyFileEnd(Token eof) {
     for (const auto& t : eof.trivia()) {
         switch (t.kind) {
             case TriviaKind::EndOfLine:
+                break;
             case TriviaKind::Whitespace:
+                // The whitespace kept after a bare backslash ends its escape.
+                end = end == FileEnd::Unterminated ? FileEnd::Plain : end;
                 break;
             case TriviaKind::Directive:
                 end = fileEndAfter(t.syntax()->getLastToken());
