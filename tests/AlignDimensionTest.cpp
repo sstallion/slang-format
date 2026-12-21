@@ -136,6 +136,30 @@ TEST(AlignConsecutivePackedDimensions, AlignColonPadLeft) {
     // clang-format on
 }
 
+TEST(AlignConsecutivePackedDimensions, AlignColonPadLeftIdempotent) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutivePackedDimensions = {};
+    style.AlignConsecutivePackedDimensions.Enabled = true;
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.PadLeft = true;
+    style.RangeSpacing = RangeSpacingStyle::MatchSource;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          logic [ 7: 0] a;
+          logic [15:12] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [ 7: 0] a;
+          logic [15:12] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutivePackedDimensions, AlignColonPadRight) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveDeclarations = {};
@@ -552,6 +576,62 @@ TEST(AlignConsecutivePackedDimensions, SkipsBareTypes) {
     // clang-format on
 }
 
+TEST(AlignConsecutivePackedDimensions, UserDefinedTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutivePackedDimensions = {};
+    style.AlignConsecutivePackedDimensions.Enabled = true;
+    style.ParameterPortListIndentWidth = 2;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo(
+          input t [3:0] a,
+          input logic [15:0] b
+        );
+          pkg::t [7:0] c;
+          logic [15:0] d;
+        endmodule
+    )"), style), dedent(R"(
+        module foo (
+          input t     [3:0] a,
+          input logic [15:0] b
+        );
+          pkg::t [7:0] c;
+          logic  [15:0] d;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignConsecutivePackedDimensions, VarAndNetTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutivePackedDimensions = {};
+    style.AlignConsecutivePackedDimensions.Enabled = true;
+    style.ParameterPortListIndentWidth = 2;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo(
+          input var logic [7:0] a,
+          input wire logic [15:0] b
+        );
+          var logic [7:0] c;
+          logic [15:0] d;
+        endmodule
+    )"), style), dedent(R"(
+        module foo (
+          input var logic  [7:0] a,
+          input wire logic [15:0] b
+        );
+          var logic [7:0] c;
+          logic     [15:0] d;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutivePackedDimensions, WithDeclarationAlignment) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveDeclarations = {};
@@ -571,6 +651,93 @@ TEST(AlignConsecutivePackedDimensions, WithDeclarationAlignment) {
           bit   [7:0]  a;
           logic [15:0] b;
           logic        c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysKeepsScopedNames) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [pkg::W-1:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [pkg::W-1 : 0] a;
+          logic [       7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysSkipsConditionalColons) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [c ? 7 : d ? 5 : 3:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [c?7:d?5:3 : 0] a;
+          logic [        7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysSkipsNestedColons) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [$bits(x[3:0])-1:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [$bits(x[3 : 0])-1 : 0] a;
+          logic [                7 : 0] b;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(RangeSpacing, AlwaysSkipsZDigits) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutivePackedDimensions.AlignColon = true;
+    style.AlignConsecutivePackedDimensions.InferFromSource = false;
+    style.AlignConsecutivePackedDimensions.MaxPadding = 0;
+    style.RangeSpacing = RangeSpacingStyle::Always;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+        logic [W == 4'b1?0? ? 7 : 3:0] a;
+        logic [7:0] b;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic [W==4'b1?0? ?7:3 : 0] a;
+          logic [              7 : 0] b;
         endmodule
     )"));
     // clang-format on

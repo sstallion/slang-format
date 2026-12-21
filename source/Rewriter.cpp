@@ -238,7 +238,8 @@ public:
         auto* newLeft = deepClone(*sel.right, alloc);
         auto* newRight = deepClone(*sel.left, alloc);
 
-        auto& newRange = factory.rangeSelect(sel.kind, *newLeft, sel.range, *newRight);
+        auto& newRange = factory.rangeSelect(sel.kind, *newLeft, sel.range.deepClone(alloc),
+                                             *newRight);
         replace(sel, newRange);
     }
 

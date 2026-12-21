@@ -1,9 +1,9 @@
 // Copyright 2026 Steven Stallion
 // SPDX-License-Identifier: MIT
 
-#include "AlignDeclaration.h"
 #include "Align.h"
 #include "AlignClassifier.h"
+#include "AlignDeclaration.h"
 #include "AlignGroup.h"
 #include "AlignInference.h"
 
@@ -97,9 +97,11 @@ size_t typeBodyWidth(const LineInfo& info) {
     return w;
 }
 
-size_t typeNameWidth(const LineInfo& info) {
+/// Returns the width of the type name of @p line, excluding spaces that an earlier pass may have
+/// inserted after it.
+size_t typeNameWidth(std::string_view line, const LineInfo& info) {
     auto start = info.indent + (info.keywordWidth > 0 ? info.keywordWidth + 1 : 0);
-    auto end = info.dimPos != npos ? info.dimPos : info.identPos;
+    auto end = trimTrailingSpaces(line, info.dimPos != npos ? info.dimPos : info.identPos);
     return end > start ? end - start : 0;
 }
 
@@ -136,7 +138,7 @@ DeclGroupSummary computeDeclGroupSummary(const std::vector<std::string_view>& li
                                                             infos[i].equalsPos - infos[i].identPos);
             }
 
-            auto nw = typeNameWidth(infos[i]);
+            auto nw = typeNameWidth(lines[i], infos[i]);
             maxNameWidth = std::max(maxNameWidth, nw);
             minNameWidth = std::min(minNameWidth, nw);
 

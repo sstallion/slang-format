@@ -12,14 +12,19 @@
 #include <cstddef>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <yaml-cpp/emitter.h>
 #include <yaml-cpp/emittermanip.h>
+#include <yaml-cpp/mark.h>
+#include <yaml-cpp/node/type.h>
 #include <yaml-cpp/yaml.h>
 
 using namespace slang::format;
@@ -146,44 +151,150 @@ constexpr std::array AllRangeSpacingStyles{RangeSpacingStyle::Always,
                                            RangeSpacingStyle::MatchSource, RangeSpacingStyle::Never,
                                            RangeSpacingStyle::Preserve};
 
+/// An invalid configuration value, reported at its position in the configuration document.
+class ConfigError : public std::runtime_error {
+public:
+    ConfigError(const YAML::Mark& mark, const std::string& message) :
+        std::runtime_error(std::to_string(mark.line + 1) + ":" + std::to_string(mark.column + 1) +
+                           ": " + message) {}
+};
+
+/// Describes the value of @p node for error messages.
+std::string describe(const YAML::Node& node) {
+    switch (node.Type()) {
+        case YAML::NodeType::Map:
+            return "a mapping";
+        case YAML::NodeType::Sequence:
+            return "a sequence";
+        case YAML::NodeType::Scalar:
+            return "'" + node.Scalar() + "'";
+        default:
+            return "an empty value";
+    }
+}
+
+/// Throws a ConfigError for the value of option @p name, which is not @p expected.
+[[noreturn]] void invalidValue(const YAML::Node& node, const std::string& name,
+                               std::string_view expected) {
+    throw ConfigError(node.Mark(), "invalid value for " + name + ": expected " +
+                                       std::string{expected} + ", got " + describe(node));
+}
+
+/// Converts the value of option @p name, reporting @p expected if the conversion fails.
+template<typename T>
+T convert(const YAML::Node& node, const std::string& name, std::string_view expected) {
+    try {
+        return node.as<T>();
+    }
+    catch (const YAML::BadConversion&) {
+        invalidValue(node, name, expected);
+    }
+}
+
+/// A mapping of the configuration document that records the keys read from it, so that the keys
+/// that are not options can be reported.
+class Mapping {
+public:
+    Mapping(const YAML::Node& node, std::string name) : node(node), name(std::move(name)) {}
+
+    /// Returns the value of option @p key, or an undefined node if it is not set.
+    YAML::Node operator[](std::string_view key) {
+        known.emplace_back(key);
+        return std::as_const(node)[key];
+    }
+
+    /// Returns the name of option @p key, qualified by the name of this mapping if any.
+    std::string optionName(std::string_view key) const {
+        return name.empty() ? std::string{key} : name + "." + std::string{key};
+    }
+
+    /// Throws a ConfigError for the first key that is not an option or that repeats a previous key.
+    void checkKeys() const {
+        std::vector<std::string> seen;
+        for (const auto& entry : node) {
+            const auto& key = entry.first.Scalar();
+            if (std::ranges::find(known, key) == known.end()) {
+                throw ConfigError(entry.first.Mark(), "unknown option " + optionName(key));
+            }
+
+            // yaml-cpp keeps every entry of a mapping, but a lookup returns the first one.
+            if (std::ranges::find(seen, key) != seen.end()) {
+                throw ConfigError(entry.first.Mark(), "duplicate option " + optionName(key));
+            }
+
+            seen.push_back(key);
+        }
+    }
+
+private:
+    YAML::Node node;
+    std::string name;
+    std::vector<std::string> known;
+};
+
+/// Returns the mapping of struct option @p key in @p parent, if it is set.
+std::optional<Mapping> findMapping(Mapping& parent, std::string_view key) {
+    const auto node = parent[key];
+    if (!node) {
+        return std::nullopt;
+    }
+
+    if (!node.IsMap()) {
+        invalidValue(node, parent.optionName(key), "a mapping");
+    }
+
+    return Mapping{node, parent.optionName(key)};
+}
+
 template<typename T, size_t N>
-void parseEnum(const YAML::Node& node, std::string_view key, T& target,
-               const std::array<T, N>& values, T fallback) {
+void parseEnum(Mapping& node, std::string_view key, T& target, const std::array<T, N>& values) {
     const auto v = node[key];
     if (!v) {
         return;
     }
 
-    const auto text = v.as<std::string>();
+    std::string expected = "one of";
+    std::string_view separator = " ";
+    for (const auto value : values) {
+        expected += separator;
+        expected += toString(value);
+        separator = ", ";
+    }
+
+    const auto text = convert<std::string>(v, node.optionName(key), expected);
     const auto it = std::ranges::find_if(values, [&](T value) { return toString(value) == text; });
-    target = it != values.end() ? *it : fallback;
+    if (it == values.end()) {
+        invalidValue(v, node.optionName(key), expected);
+    }
+
+    target = *it;
 }
 
-void parseBool(const YAML::Node& node, std::string_view key, bool& target) {
+void parseBool(Mapping& node, std::string_view key, bool& target) {
     if (auto v = node[key]) {
-        target = v.as<bool>();
+        target = convert<bool>(v, node.optionName(key), "true or false");
     }
 }
 
-void parseUnsigned(const YAML::Node& node, std::string_view key, unsigned& target) {
+void parseUnsigned(Mapping& node, std::string_view key, unsigned& target) {
     if (auto v = node[key]) {
-        target = v.as<unsigned>();
+        target = convert<unsigned>(v, node.optionName(key), "an unsigned integer");
     }
 }
 
-void parseString(const YAML::Node& node, std::string_view key, std::string& target) {
+void parseString(Mapping& node, std::string_view key, std::string& target) {
     if (auto v = node[key]) {
-        target = v.as<std::string>();
+        target = convert<std::string>(v, node.optionName(key), "a string");
     }
 }
 
-void parseAlignConsecutive(const YAML::Node& parent, std::string_view key,
-                           AlignConsecutiveStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+void parseAlignConsecutive(Mapping& parent, std::string_view key, AlignConsecutiveStyle& config) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "Enabled", config.Enabled);
     parseBool(node, "AcrossComments", config.AcrossComments);
     parseBool(node, "AcrossEmptyLines", config.AcrossEmptyLines);
@@ -194,76 +305,93 @@ void parseAlignConsecutive(const YAML::Node& parent, std::string_view key,
     parseUnsigned(node, "MinPadding", config.MinPadding);
     parseBool(node, "PadLeft", config.PadLeft);
     parseBool(node, "PadRight", config.PadRight);
+
+    node.checkKeys();
 }
 
-void parseInsertBeginEnd(const YAML::Node& parent, std::string_view key,
-                         InsertBeginEndStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+void parseInsertBeginEnd(Mapping& parent, std::string_view key, InsertBeginEndStyle& config) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "Enabled", config.Enabled);
     parseBool(node, "AlwaysStatements", config.AlwaysStatements);
     parseBool(node, "ControlStatements", config.ControlStatements);
     parseBool(node, "InitialStatements", config.InitialStatements);
+
+    node.checkKeys();
 }
 
-void parseInsertParens(const YAML::Node& parent, std::string_view key, InsertParensStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+void parseInsertParens(Mapping& parent, std::string_view key, InsertParensStyle& config) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "Delays", config.Delays);
     parseBool(node, "ExpressionEvents", config.ExpressionEvents);
     parseBool(node, "ImplicitEvents", config.ImplicitEvents);
     parseBool(node, "NamedEvents", config.NamedEvents);
+
+    node.checkKeys();
 }
 
-void parseSpaceAfterBrackets(const YAML::Node& parent, std::string_view key,
+void parseSpaceAfterBrackets(Mapping& parent, std::string_view key,
                              SpaceAfterBracketsStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "PackedDimensions", config.PackedDimensions);
     parseBool(node, "UnpackedDimensions", config.UnpackedDimensions);
+
+    node.checkKeys();
 }
 
-void parseSpaceAfterParens(const YAML::Node& parent, std::string_view key,
-                           SpaceAfterParensStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+void parseSpaceAfterParens(Mapping& parent, std::string_view key, SpaceAfterParensStyle& config) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "ControlStatements", config.ControlStatements);
     parseBool(node, "EventControls", config.EventControls);
+
+    node.checkKeys();
 }
 
-void parseSpaceBeforeBrackets(const YAML::Node& parent, std::string_view key,
+void parseSpaceBeforeBrackets(Mapping& parent, std::string_view key,
                               SpaceBeforeBracketsStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "PackedDimensions", config.PackedDimensions);
     parseBool(node, "UnpackedDimensions", config.UnpackedDimensions);
+
+    node.checkKeys();
 }
 
-void parseSpaceBeforeParens(const YAML::Node& parent, std::string_view key,
-                            SpaceBeforeParensStyle& config) {
-    const auto node = parent[key];
-    if (!node) {
+void parseSpaceBeforeParens(Mapping& parent, std::string_view key, SpaceBeforeParensStyle& config) {
+    auto mapping = findMapping(parent, key);
+    if (!mapping) {
         return;
     }
 
+    auto& node = *mapping;
     parseBool(node, "ControlStatements", config.ControlStatements);
     parseBool(node, "ParameterList", config.ParameterList);
     parseBool(node, "PortList", config.PortList);
+
+    node.checkKeys();
 }
 
 struct AlignConsecutiveFields {
@@ -454,23 +582,36 @@ std::string dumpConfig(const Style& style) {
     return out.c_str();
 }
 
-void parseConfig(const YAML::Node& node, Style& style) {
-    if (!node.IsMap()) {
+void parseConfig(const YAML::Node& document, Style& style) {
+    // An empty document (e.g. a file truncated by `--dump-config > .slang-format`) has no options.
+    if (document.IsNull()) {
+        return;
+    }
+
+    if (!document.IsMap()) {
         throw std::runtime_error("configuration must be a YAML mapping");
     }
 
+    Mapping node{document, ""};
     if (const auto v = node["BasedOnStyle"]) {
-        const auto name = v.as<std::string>();
+        std::string expected = "one of";
+        std::string_view separator = " ";
+        for (const auto& [styleName, styleFactory] : PredefinedStyles) {
+            expected += separator;
+            expected += styleName;
+            separator = ", ";
+        }
+
+        const auto name = convert<std::string>(v, "BasedOnStyle", expected);
         const auto factory = findPredefinedStyle(name);
         if (factory == nullptr) {
-            throw std::runtime_error("unknown value for BasedOnStyle: " + name);
+            invalidValue(v, "BasedOnStyle", expected);
         }
 
         style = factory();
     }
 
-    parseEnum(node, "AlignAfterOpenParen", style.AlignAfterOpenParen, AllParenAlignmentStyles,
-              ParenAlignmentStyle::Align);
+    parseEnum(node, "AlignAfterOpenParen", style.AlignAfterOpenParen, AllParenAlignmentStyles);
     parseAlignConsecutive(node, "AlignConsecutiveAssignments", style.AlignConsecutiveAssignments);
     parseAlignConsecutive(node, "AlignConsecutiveDeclarations", style.AlignConsecutiveDeclarations);
     parseAlignConsecutive(node, "AlignConsecutivePackedDimensions",
@@ -486,42 +627,50 @@ void parseConfig(const YAML::Node& node, Style& style) {
     parseBool(node, "BinPackArguments", style.BinPackArguments);
     parseBool(node, "BinPackParameters", style.BinPackParameters);
     parseBool(node, "BinPackPortConnections", style.BinPackPortConnections);
-    parseEnum(node, "BreakAfterAlways", style.BreakAfterAlways, AllBlockBreakStyles,
-              BlockBreakStyle::Never);
+    parseEnum(node, "BreakAfterAlways", style.BreakAfterAlways, AllBlockBreakStyles);
     parseBool(node, "BreakAfterAssertionLabel", style.BreakAfterAssertionLabel);
     parseBool(node, "BreakAfterBegin", style.BreakAfterBegin);
-    parseEnum(node, "BreakAfterInitial", style.BreakAfterInitial, AllBlockBreakStyles,
-              BlockBreakStyle::Never);
-    parseEnum(node, "BreakBeforeAlways", style.BreakBeforeAlways, AllBlockBreakStyles,
-              BlockBreakStyle::Never);
+    parseEnum(node, "BreakAfterInitial", style.BreakAfterInitial, AllBlockBreakStyles);
+    parseEnum(node, "BreakBeforeAlways", style.BreakBeforeAlways, AllBlockBreakStyles);
     parseBool(node, "BreakBeforeEnd", style.BreakBeforeEnd);
     parseBool(node, "BreakBeforeFunction", style.BreakBeforeFunction);
-    parseEnum(node, "BreakBeforeInitial", style.BreakBeforeInitial, AllBlockBreakStyles,
-              BlockBreakStyle::Never);
+    parseEnum(node, "BreakBeforeInitial", style.BreakBeforeInitial, AllBlockBreakStyles);
     parseBool(node, "BreakBeforeSpecifyBlock", style.BreakBeforeSpecifyBlock);
     parseBool(node, "BreakBeforeTask", style.BreakBeforeTask);
     parseUnsigned(node, "ColumnLimit", style.ColumnLimit);
     parseBool(node, "CompactControlStatements", style.CompactControlStatements);
     parseBool(node, "CompactTimeUnits", style.CompactTimeUnits);
-    parseEnum(node, "EventSeparator", style.EventSeparator, AllEventSeparatorStyles,
-              EventSeparatorStyle::Preserve);
+    parseEnum(node, "EventSeparator", style.EventSeparator, AllEventSeparatorStyles);
     parseBool(node, "IndentCaseItem", style.IndentCaseItem);
-    // ContinuationIndentWidth and ParameterPortListIndentWidth default to preceding widths.
-    parseUnsigned(node, "IndentWidth", style.IndentWidth);
-    style.ContinuationIndentWidth = style.IndentWidth;
-    parseUnsigned(node, "ContinuationIndentWidth", style.ContinuationIndentWidth);
-    style.ParameterPortListIndentWidth = style.ContinuationIndentWidth;
+
+    // ContinuationIndentWidth and ParameterPortListIndentWidth default to preceding widths only
+    // when those are set by this configuration; otherwise the base style values are kept.
+    auto widthChanged = false;
+    if (node["IndentWidth"]) {
+        parseUnsigned(node, "IndentWidth", style.IndentWidth);
+        style.ContinuationIndentWidth = style.IndentWidth;
+        widthChanged = true;
+    }
+
+    if (node["ContinuationIndentWidth"]) {
+        parseUnsigned(node, "ContinuationIndentWidth", style.ContinuationIndentWidth);
+        widthChanged = true;
+    }
+
+    if (widthChanged) {
+        style.ParameterPortListIndentWidth = style.ContinuationIndentWidth;
+    }
+
     parseUnsigned(node, "ParameterPortListIndentWidth", style.ParameterPortListIndentWidth);
+
     parseInsertBeginEnd(node, "InsertBeginEnd", style.InsertBeginEnd);
     parseInsertParens(node, "InsertParens", style.InsertParens);
-    parseEnum(node, "LineEnding", style.LineEnding, AllLineEndingStyles, LineEndingStyle::DeriveLF);
+    parseEnum(node, "LineEnding", style.LineEnding, AllLineEndingStyles);
     parseUnsigned(node, "MaxEmptyLinesToKeep", style.MaxEmptyLinesToKeep);
     parseString(node, "OneLineFormatOffRegex", style.OneLineFormatOffRegex);
     parseBool(node, "OneStatementPerLine", style.OneStatementPerLine);
-    parseEnum(node, "PackedDimensionBounds", style.PackedDimensionBounds, AllDimensionBoundsStyles,
-              DimensionBoundsStyle::Preserve);
-    parseEnum(node, "RangeSpacing", style.RangeSpacing, AllRangeSpacingStyles,
-              RangeSpacingStyle::MatchSource);
+    parseEnum(node, "PackedDimensionBounds", style.PackedDimensionBounds, AllDimensionBoundsStyles);
+    parseEnum(node, "RangeSpacing", style.RangeSpacing, AllRangeSpacingStyles);
     parseBool(node, "RemoveEmptyLines", style.RemoveEmptyLines);
     parseBool(node, "SpaceAfterAlways", style.SpaceAfterAlways);
     parseSpaceAfterBrackets(node, "SpaceAfterBrackets", style.SpaceAfterBrackets);
@@ -538,18 +687,21 @@ void parseConfig(const YAML::Node& node, Style& style) {
     parseBool(node, "SpacesInBrackets", style.SpacesInBrackets);
     parseBool(node, "SpacesInParens", style.SpacesInParens);
     parseEnum(node, "UnpackedDimensionBounds", style.UnpackedDimensionBounds,
-              AllDimensionBoundsStyles, DimensionBoundsStyle::Preserve);
+              AllDimensionBoundsStyles);
+
+    node.checkKeys();
 }
 
 Style loadConfig(const std::filesystem::path& searchDir, FileLoader loader) {
     if (!loader) {
         loader = [](const std::filesystem::path& path) -> std::optional<std::string> {
-            try {
-                return YAML::Dump(YAML::LoadFile(path.string()));
-            }
-            catch (const YAML::BadFile&) {
+            // The file is read as written, so that errors are reported at their position in it.
+            std::ifstream file{path};
+            if (!file) {
                 return std::nullopt;
             }
+
+            return std::string{std::istreambuf_iterator<char>{file}, {}};
         };
     }
 
@@ -564,6 +716,17 @@ Style loadConfig(const std::filesystem::path& searchDir, FileLoader loader) {
         auto style = getDefaultStyle();
         parseConfig(node, style);
         return style;
+    }
+    catch (const ConfigError& e) {
+        throw std::runtime_error(path.string() + ":" + e.what());
+    }
+    catch (const YAML::Exception& e) {
+        if (e.mark.is_null()) {
+            throw std::runtime_error(path.string() + ": " + e.msg);
+        }
+
+        throw std::runtime_error(path.string() + ":" + std::to_string(e.mark.line + 1) + ":" +
+                                 std::to_string(e.mark.column + 1) + ": " + e.msg);
     }
     catch (const std::exception& e) {
         throw std::runtime_error(path.string() + ": " + e.what());

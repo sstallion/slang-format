@@ -74,6 +74,14 @@ lists are affected, including function calls, system task calls, method calls,
 elaboration system tasks, and class constructors. This option has no effect when
 `ColumnLimit` is `0`.
 
+Existing line breaks in an argument list are kept. When one follows the opening
+parenthesis, there is no column to align to, so `Align` indents the arguments
+by [ContinuationIndentWidth](#continuationindentwidth). Arguments indented by
+`ContinuationIndentWidth` are indented relative to the line that contains the
+opening parenthesis, so the arguments of a nested call are indented further. A
+closing parenthesis that starts a line is placed at the indentation of that
+line, in all modes.
+
 Possible values:
 
 - `Align` Continuation lines align to the column after the opening parenthesis.
@@ -124,8 +132,9 @@ Type: [AlignConsecutiveStyle](@ref slang::format::AlignConsecutiveStyle)
 Controls alignment of assignment operators in consecutive assignments. When
 enabled, slang-format aligns assignment operators in adjacent lines by padding
 with trailing whitespace. Alignment groups are scoped; boundaries such as
-`module`/`endmodule` and `always`/`end` break groups, while control statements
-at the same depth (`if`/`else`, `case`/`endcase`) does not.
+`module`/`endmodule` and `always`/`end` break groups, as does any other
+statement at the same depth, including control statements (`if`/`else`,
+`case`/`endcase`).
 
 Example configuration:
 
@@ -393,8 +402,9 @@ Type: [AlignConsecutiveStyle](@ref slang::format::AlignConsecutiveStyle)
 
 Controls alignment of trailing comments in consecutive lines. When enabled,
 trailing comments (`//` and `/* */`) on adjacent lines are aligned by padding
-with spaces. Only comments that appear after code on the same line are
-considered; standalone comment lines are not affected.
+with spaces. Only comments that follow code and end the line are considered;
+standalone comment lines and `/* */` comments followed by code on the same line
+are not affected.
 
 Example configuration:
 
@@ -720,7 +730,9 @@ endmodule
 Type: `unsigned`
 
 Number of spaces added for continuation lines relative to the enclosing
-statement. If not set, defaults to `IndentWidth`.
+statement. If not set, defaults to [IndentWidth](#indentwidth) when that option
+is set; otherwise, the value from the [BasedOnStyle](#basedonstyle) style is
+used.
 
 ### EventSeparator
 
@@ -898,7 +910,22 @@ An empty string disables this feature.
 Type: `bool`
 
 If `true`, separate consecutive statements that appear on the same source line
-with newlines.
+with newlines. The members of design units, classes, functions, tasks, generate
+blocks, and generate regions, and the items of case statements, are also placed
+on their own lines, as is the end keyword of each of these constructs, even when
+it is empty. An empty statement that is the body of a control statement, as in
+`for (...);`, stays on the line of its header.
+
+Example output:
+
+```sv
+package pkg;
+  typedef logic [7:0] byte_t;
+endpackage
+
+class C;
+endclass
+```
 
 ### PackedDimensionBounds
 
@@ -936,7 +963,10 @@ Type: `unsigned`
 
 Number of spaces used to indent items in a module port declaration. When the
 module has a parameter port list, this value governs both the parameter list and
-the following port list. If not set, defaults to `ContinuationIndentWidth`.
+the following port list. If not set, defaults to
+[ContinuationIndentWidth](#continuationindentwidth) when that option is set or
+derived from [IndentWidth](#indentwidth); otherwise, the value from the
+[BasedOnStyle](#basedonstyle) style is used.
 
 Example configuration:
 
@@ -1240,7 +1270,7 @@ Nested style options:
   spaces are normalized to a single space. Newlines are not affected.
 
   ```sv
-  // ParameterList: true
+  // PortList: true
   module test#(N = 1) (input [N-1:0] in, output [N-1:0] out);
     ...
   endmodule
@@ -1251,8 +1281,8 @@ Nested style options:
 Type: `unsigned`
 
 Number of spaces before a trailing end-of-line comment. Both `//` and `/* */`
-comments that follow code on the same line are affected. Standalone comment
-lines are not affected.
+comments that follow code and end the line are affected. Standalone comment
+lines and `/* */` comments followed by code on the same line are not affected.
 
 ### SpacesInBraces
 

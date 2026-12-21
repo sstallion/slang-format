@@ -239,22 +239,35 @@ bool FormatPrinter::shouldBreakBeforeArg(const ArgumentSyntax& arg, bool isLast)
 
 void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
     auto savedAlignColumn = parenAlignColumn;
+    auto savedBracketIndent = bracketIndent;
     parenAlignColumn = 0;
 
     auto mode = style.AlignAfterOpenParen;
     emitToken(argList.openParen);
+    bracketIndent = currentLineIndent();
+
+    // Arguments on their own lines are indented relative to the line that opened the list, and a
+    // closing parenthesis that starts a line returns to that line's indentation.
+    auto emitCloseParen = [&] {
+        if (hasLeadingNewline(argList.closeParen)) {
+            nextIsPrimary = true;
+        }
+
+        parenAlignColumn = 0;
+        emitToken(argList.closeParen);
+        parenAlignColumn = savedAlignColumn;
+        bracketIndent = savedBracketIndent;
+    };
 
     const auto& params = argList.parameters;
     if (params.empty()) {
-        parenAlignColumn = savedAlignColumn;
-        emitToken(argList.closeParen);
+        emitCloseParen();
         return;
     }
 
     if (mode == ParenAlignmentStyle::DontAlign || !formatEnabled || style.ColumnLimit == 0) {
         visitDefault(params);
-        parenAlignColumn = savedAlignColumn;
-        emitToken(argList.closeParen);
+        emitCloseParen();
         return;
     }
 
@@ -266,24 +279,30 @@ void FormatPrinter::visitArgumentList(const ArgumentListSyntax& argList) {
         visitDefault(params);
     }
     else {
-        if (mode == ParenAlignmentStyle::Align) {
-            parenAlignColumn = static_cast<unsigned>(output.size() - lineStart);
-        }
-        else {
-            forceNewline();
+        // A source break after the opening parenthesis leaves no column to align to, so the
+        // arguments use the continuation indentation.
+        if (!hasLeadingNewline(params[0]->getFirstToken())) {
+            if (mode == ParenAlignmentStyle::Align) {
+                parenAlignColumn = static_cast<unsigned>(output.size() - lineStart);
+            }
+            else {
+                forceNewline();
+            }
         }
 
         emitWrappedArgs(params);
     }
 
     if (mode == ParenAlignmentStyle::BlockIndent && !fitsOneLine) {
-        forceNewline();
+        if (!hasLeadingNewline(argList.closeParen)) {
+            forceNewline();
+        }
+
         nextIsPrimary = true;
         spaceBeforeCloseParenPending = false;
     }
 
-    parenAlignColumn = savedAlignColumn;
-    emitToken(argList.closeParen);
+    emitCloseParen();
 }
 
 } // namespace slang::format

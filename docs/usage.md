@@ -67,8 +67,19 @@ IndentWidth: 4
 
 To generate a configuration file from the current defaults, issue:
 
-```txt
+```sh
 slang-format --dump-config > .slang-format
+```
+
+An invalid configuration file is reported with the line and column of the
+error, the name of the option, and the expected value, and slang-format exits
+with status 1. Unknown options and values are invalid, including those
+introduced by a later version of slang-format, and so are options that are set
+more than once:
+
+```shell-session
+$ slang-format --dump-config
+slang-format: /path/to/.slang-format:3:14: invalid value for IndentWidth: expected an unsigned integer, got '-1'
 ```
 
 See [Style Options](@ref style-options) for a complete list of supported options.
@@ -77,7 +88,7 @@ See [Style Options](@ref style-options) for a complete list of supported options
 
 slang-format supports `.slang-format-ignore` or `_slang-format-ignore` files to
 make the formatter ignore files. To disable ignore file lookup entirely, pass
-`--no-ignored`. 
+`--no-ignored`.
 
 The ignore file uses the format:
 
@@ -95,7 +106,7 @@ The ignore file uses the format:
 
 Use `--list-ignored` to see which files would be ignored:
 
-```txt
+```sh
 slang-format --list-ignored *.sv
 ```
 

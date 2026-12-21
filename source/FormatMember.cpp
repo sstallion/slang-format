@@ -49,7 +49,7 @@ void FormatPrinter::handle(const CaseGenerateSyntax& cg) {
     cg.condition->visit(*this);
     emitToken(cg.closeParen);
 
-    visitMembers(cg.items, cg.endCase, nullptr);
+    visitMembers(cg.items, cg.endCase, nullptr, true);
 }
 
 void FormatPrinter::handle(const CheckerDeclarationSyntax& c) {
@@ -134,10 +134,13 @@ void FormatPrinter::handle(const FunctionDeclarationSyntax& f) {
     visitDefault(f.attributes);
     f.prototype->visit(*this);
     emitToken(f.semi);
-    visitMembers(f.items, f.end, f.endBlockName);
+    visitMembers(f.items, f.end, f.endBlockName, true);
 }
 
 void FormatPrinter::handle(const GenerateBlockSyntax& b) {
+    // A block that starts a line after a generate construct's header lines up with the header, as
+    // its end does.
+    nextIsPrimary = true;
     visitDefault(b.attributes);
     if (b.label != nullptr) {
         b.label->visit(*this);
@@ -146,13 +149,13 @@ void FormatPrinter::handle(const GenerateBlockSyntax& b) {
     if (b.beginName != nullptr) {
         b.beginName->visit(*this);
     }
-    visitMembers(b.members, b.end, b.endName);
+    visitMembers(b.members, b.end, b.endName, true);
 }
 
 void FormatPrinter::handle(const GenerateRegionSyntax& r) {
     visitDefault(r.attributes);
     emitToken(r.keyword);
-    visitMembers(r.members, r.endgenerate, nullptr);
+    visitMembers(r.members, r.endgenerate, nullptr, true);
 }
 
 void FormatPrinter::handle(const HierarchyInstantiationSyntax& inst) {
@@ -198,12 +201,20 @@ void FormatPrinter::handle(const IfGenerateSyntax& ig) {
     emitToken(ig.openParen);
     ig.condition->visit(*this);
     emitToken(ig.closeParen);
-    ig.block->visit(*this);
+    visitGenerateBody(*ig.block);
 
     if (ig.elseClause != nullptr) {
         nextIsPrimary = true;
         emitToken(ig.elseClause->elseKeyword);
-        ig.elseClause->clause->visit(*this);
+
+        // An else-if chain lines up with the first if.
+        auto& clause = *ig.elseClause->clause;
+        if (clause.kind == SyntaxKind::IfGenerate) {
+            clause.visit(*this);
+        }
+        else {
+            visitGenerateBody(clause);
+        }
     }
 }
 
@@ -225,7 +236,7 @@ void FormatPrinter::handle(const LoopGenerateSyntax& lg) {
     emitToken(lg.semi2);
     lg.iterationExpr->visit(*this);
     emitToken(lg.closeParen);
-    lg.block->visit(*this);
+    visitGenerateBody(*lg.block);
 }
 
 void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
@@ -240,7 +251,7 @@ void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
 
         if (style.OneStatementPerLine && formatEnabled && !hasLeadingNewline(firstToken)) {
             if (!compact) {
-                forceNewline();
+                breakBeforeOneStatementPerLine(firstToken);
             }
         }
         else if (compact && formatEnabled && !hasLeadingComment(firstToken)) {
@@ -256,6 +267,8 @@ void FormatPrinter::handle(const ModuleDeclarationSyntax& module) {
     emitEndTokenTrivia(module.endmodule);
 
     depth--;
+    breakBeforeOneStatementPerLine(module.endmodule);
+
     nextIsPrimary = true;
     emitToken(module.endmodule);
     if (module.blockName != nullptr) {
@@ -458,6 +471,7 @@ void FormatPrinter::handle(const UdpEdgeFieldSyntax& ue) {
     output += ue.first.rawText();
     output += ue.second.rawText();
     lastTokenKind = ue.second.kind;
+    lastTokenText = ue.second.rawText();
     suppressSeparator = formatEnabled;
     emitToken(ue.closeParen);
 }
@@ -507,12 +521,13 @@ void FormatPrinter::handle(const UdpInitialStmtSyntax& u) {
 
 bool FormatPrinter::shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
                                                const StatementSyntax& body,
-                                               bool oneStatementPerLine) {
+                                               bool oneStatementPerLine) const {
     if (brkStyle == BlockBreakStyle::Never) {
         return false;
     }
 
-    if (hasLeadingNewline(body.getFirstToken())) {
+    // A body produced by a macro is printed as the macro usage, regardless of its contents.
+    if (hasLeadingNewline(body.getFirstToken()) || isExpanded(body.getFirstToken())) {
         return false;
     }
 
@@ -550,6 +565,11 @@ bool FormatPrinter::shouldBreakAfterProcedural(BlockBreakStyle brkStyle,
 
     if (ConditionalStatementSyntax::isKind(body.kind) &&
         body.as<ConditionalStatementSyntax>().elseClause != nullptr) {
+        return true;
+    }
+
+    // Case items are placed on their own lines, so the case statement spans multiple lines.
+    if (oneStatementPerLine && body.kind == SyntaxKind::CaseStatement) {
         return true;
     }
 
@@ -609,6 +629,18 @@ bool FormatPrinter::shouldCompactTimeUnits(const MemberSyntax* prev,
            curr->kind == SyntaxKind::TimeUnitsDeclaration;
 }
 
+void FormatPrinter::visitGenerateBody(const SyntaxNode& body) {
+    if (body.kind == SyntaxKind::GenerateBlock) {
+        body.visit(*this);
+        return;
+    }
+
+    depth++;
+    nextIsPrimary = true;
+    body.visit(*this);
+    depth--;
+}
+
 void FormatPrinter::visitProceduralBody(const StatementSyntax& stmt, BlockBreakStyle brkStyle) {
     const auto* body = &stmt;
     if (stmt.kind == SyntaxKind::TimingControlStatement) {
@@ -628,8 +660,8 @@ void FormatPrinter::visitProceduralBody(const StatementSyntax& stmt, BlockBreakS
     }
 
     const bool forceBreak = shouldBreakAfterProcedural(brkStyle, *body, style.OneStatementPerLine);
-    if (forceBreak && !hasLeadingNewline(body->getFirstToken())) {
-        forceNewline();
+    if (forceBreak) {
+        breakBefore(body->getFirstToken());
         nextIsPrimary = true;
     }
 

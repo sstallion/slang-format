@@ -5,10 +5,14 @@
 #include "SyntaxHelper.h"
 #include "TokenHelper.h"
 
+#include <cstddef>
+#include <string_view>
+
 #include <slang/syntax/AllSyntax.h>
 #include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 
+using namespace std::literals;
 using namespace slang;
 using namespace slang::format;
 using namespace slang::parsing;
@@ -35,12 +39,8 @@ void FormatPrinter::handle(const BlockStatementSyntax& block) {
     depth++;
     bool firstItem{true};
     for (auto* item : block.items) {
-        const bool needsBreak = (firstItem && breakAfterBegin) ||
-                                (!firstItem && style.OneStatementPerLine && formatEnabled &&
-                                 !hasLeadingNewline(item->getFirstToken()));
-
-        if (needsBreak) {
-            forceNewline();
+        if ((firstItem && breakAfterBegin) || (!firstItem && style.OneStatementPerLine)) {
+            breakBefore(item->getFirstToken());
         }
 
         firstItem = false;
@@ -53,7 +53,7 @@ void FormatPrinter::handle(const BlockStatementSyntax& block) {
 
     depth--;
     if (breakBeforeEnd) {
-        forceNewline();
+        breakBefore(block.end);
     }
     nextIsPrimary = true;
     emitToken(block.end);
@@ -85,7 +85,7 @@ void FormatPrinter::handle(const CaseStatementSyntax& caseStmt) {
 
     emitToken(caseStmt.matchesOrInside);
 
-    visitMembers(caseStmt.items, caseStmt.endcase, nullptr);
+    visitMembers(caseStmt.items, caseStmt.endcase, nullptr, true);
 }
 
 void FormatPrinter::handle(const ConcurrentAssertionStatementSyntax& stmt) {
@@ -172,13 +172,7 @@ void FormatPrinter::handle(const DefaultCaseItemSyntax& item) {
 
     emitToken(item.colon);
 
-    if (item.clause->kind == SyntaxKind::GenerateBlock && formatEnabled) {
-        forceNewline();
-        nextIsPrimary = true;
-    }
-    else {
-        normalizeSpaceBefore(item.clause->getFirstToken(), style.SpaceAfterCaseColon, false);
-    }
+    normalizeSpaceBefore(item.clause->getFirstToken(), style.SpaceAfterCaseColon, false);
 
     visitCaseItemClause(*item.clause);
 }
@@ -205,15 +199,36 @@ void FormatPrinter::handle(const DoWhileStatementSyntax& loop) {
 
     emitToken(loop.doKeyword);
 
-    const bool bareBody = !BlockStatementSyntax::isKind(loop.statement->kind);
-    if (bareBody) {
+    // A compacted body keeps the condition on its line if the source does, so the condition has to
+    // fit as well.
+    auto conditionFits = true;
+    std::size_t condition = 0;
+    if (!hasLeadingNewline(loop.whileKeyword)) {
+        const auto exprWidth = flatWidth(*loop.expr);
+        conditionFits = exprWidth > 0;
+        condition = " while();"sv.size() + exprWidth;
+        if (style.SpaceBeforeParens.ControlStatements) {
+            condition++;
+        }
+        if (style.SpacesInParens) {
+            condition += 2;
+        }
+    }
+
+    const bool bareBody = isBareBody(*loop.statement);
+    const bool breakBody = bareBody && (!conditionFits ||
+                                        !shouldCompactConditionalBody(*loop.statement, condition));
+    if (breakBody) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
 
     visitBody(*loop.statement);
 
     if (bareBody) {
-        forceStatementBreak(loop.whileKeyword);
+        if (breakBody) {
+            forceStatementBreak(loop.whileKeyword);
+        }
+
         nextIsPrimary = true;
     }
 
@@ -254,7 +269,7 @@ void FormatPrinter::handle(const ForLoopStatementSyntax& loop) {
     normalizeSpaceBefore(loop.statement->getFirstToken(), style.SpaceAfterParens.ControlStatements,
                          true);
 
-    if (!BlockStatementSyntax::isKind(loop.statement->kind)) {
+    if (shouldBreakConditionalBody(*loop.statement)) {
         forceStatementBreak(loop.statement->getFirstToken());
     }
 
@@ -498,12 +513,22 @@ void FormatPrinter::handle(const TimingControlStatementSyntax& tcs) {
                              true);
     }
 
-    if (tcs.statement->kind == SyntaxKind::EmptyStatement) {
-        tcs.statement->visit(*this);
+    visitBody(*tcs.statement);
+}
+
+void FormatPrinter::handle(const WaitStatementSyntax& stmt) {
+    if (stmt.label != nullptr) {
+        stmt.label->visit(*this);
     }
-    else {
-        visitBody(*tcs.statement);
-    }
+
+    visitDefault(stmt.attributes);
+
+    emitToken(stmt.wait);
+    emitToken(stmt.openParen);
+    stmt.expr->visit(*this);
+    emitToken(stmt.closeParen);
+
+    visitBody(*stmt.statement);
 }
 
 void FormatPrinter::forceStatementBreak(Token tok) {
@@ -512,11 +537,16 @@ void FormatPrinter::forceStatementBreak(Token tok) {
     }
 }
 
-bool FormatPrinter::shouldBreakConditionalBody(const SyntaxNode& body) const {
-    return !BlockStatementSyntax::isKind(body.kind) && !shouldCompactConditionalBody(body);
+bool FormatPrinter::isBareBody(const SyntaxNode& body) {
+    return !BlockStatementSyntax::isKind(body.kind) && body.kind != SyntaxKind::EmptyStatement;
 }
 
-bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {
+bool FormatPrinter::shouldBreakConditionalBody(const SyntaxNode& body) const {
+    return isBareBody(body) && !shouldCompactConditionalBody(body);
+}
+
+bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body,
+                                                 std::size_t trailing) const {
     if (!style.CompactControlStatements || !style.OneStatementPerLine || !formatEnabled) {
         return false;
     }
@@ -530,12 +560,18 @@ bool FormatPrinter::shouldCompactConditionalBody(const SyntaxNode& body) const {
         return true;
     }
 
-    return output.size() - lineStart + 1 + width <= style.ColumnLimit;
+    return output.size() - lineStart + 1 + width + trailing <= style.ColumnLimit;
 }
 
 void FormatPrinter::visitCaseItemClause(const SyntaxNode& clause) {
     const bool nextLine = clause.getFirstToken() && hasLeadingNewline(clause.getFirstToken());
     if (!StatementSyntax::isKind(clause.kind) || clause.kind == SyntaxKind::EmptyStatement) {
+        // A clause on its own line, such as a generate block, starts at the indentation of the case
+        // item.
+        if (nextLine) {
+            nextIsPrimary = true;
+        }
+
         clause.visit(*this);
     }
     else if (!nextLine || style.IndentCaseItem) {

@@ -1,9 +1,9 @@
 // Copyright 2026 Steven Stallion
 // SPDX-License-Identifier: MIT
 
-#include "AlignDimension.h"
 #include "Align.h"
 #include "AlignClassifier.h"
+#include "AlignDimension.h"
 #include "AlignGroup.h"
 #include "AlignInference.h"
 #include "slang/format/Style.h"
@@ -15,6 +15,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include <slang/text/CharInfo.h>
+
+using namespace std::literals;
 using namespace slang::format;
 
 namespace {
@@ -28,7 +31,8 @@ struct DimContent {
     std::string_view left;
     std::string_view right;
     bool hasColon;
-    bool hasColonSpaces;
+    bool hasColonSpaces; ///< True if the colon has spaces on both sides; a space on one side only
+                         ///< is padding from alignment.
     size_t openPos;
     size_t closePos;
 };
@@ -39,8 +43,58 @@ struct DimWidths {
     size_t maxRightWidth = 0;
 };
 
+/// Returns the position of the last character of the based literal value whose apostrophe is at
+/// @p pos, or @p pos if the apostrophe does not start one; a `?` in the value is a Z digit.
+size_t skipBasedValue(std::string_view content, size_t pos) {
+    auto i = pos + 1;
+    if (i < content.size() && (content[i] == 's' || content[i] == 'S')) {
+        i++;
+    }
+    if (i >= content.size() || "bBdDhHoO"sv.find(content[i]) == npos) {
+        return pos;
+    }
+    i++;
+    while (i < content.size() && (slang::isValidCIdChar(content[i]) || content[i] == '?')) {
+        i++;
+    }
+    return i - 1;
+}
+
+/// Returns the position of the colon separating the bounds of the range in @p content, or npos if
+/// there is none. Colons of scoped names (`::`), of conditional operators, and nested in brackets,
+/// parentheses, or braces are skipped.
+size_t findRangeColon(std::string_view content) {
+    auto depth = 0;
+    auto conditionals = 0;
+    for (size_t i = 0; i < content.size(); i++) {
+        const auto c = content[i];
+        if (c == '[' || c == '(' || c == '{') {
+            depth++;
+        }
+        else if (c == ']' || c == ')' || c == '}') {
+            depth--;
+        }
+        else if (c == '\'') {
+            i = skipBasedValue(content, i);
+        }
+        else if (c == ':' && i + 1 < content.size() && content[i + 1] == ':') {
+            i++;
+        }
+        else if (c == '?' && depth == 0) {
+            conditionals++;
+        }
+        else if (c == ':' && depth == 0) {
+            if (conditionals == 0) {
+                return i;
+            }
+            conditionals--;
+        }
+    }
+    return npos;
+}
+
 DimContent makeDimContent(std::string_view full, size_t openPos, size_t closePos) {
-    auto colonPos = full.find(':');
+    auto colonPos = findRangeColon(full);
     if (colonPos == npos) {
         return {.full = full,
                 .left = full,
@@ -53,7 +107,7 @@ DimContent makeDimContent(std::string_view full, size_t openPos, size_t closePos
 
     auto left = full.substr(0, colonPos);
     auto right = full.substr(colonPos + 1);
-    auto hasSpaces = left.ends_with(' ') || right.starts_with(' ');
+    auto hasSpaces = left.ends_with(' ') && right.starts_with(' ');
 
     while (left.ends_with(' ')) {
         left.remove_suffix(1);
@@ -316,7 +370,7 @@ void alignGroupDimensions(std::string& result, const std::vector<std::string_vie
 }
 
 std::string normalizeBracketRange(std::string_view content) {
-    auto colonPos = content.find(':');
+    auto colonPos = findRangeColon(content);
     if (colonPos == npos) {
         return std::string{content};
     }
@@ -351,7 +405,7 @@ std::string normalizeLineRanges(std::string_view line) {
             auto closePos = line.find(']', pos);
             if (closePos != npos) {
                 auto content = line.substr(pos + 1, closePos - pos - 1);
-                if (content.find(':') != npos) {
+                if (findRangeColon(content) != npos) {
                     normalized += '[';
                     normalized += normalizeBracketRange(content);
                     normalized += ']';

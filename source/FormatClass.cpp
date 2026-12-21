@@ -85,7 +85,7 @@ void FormatPrinter::handle(const ClassDeclarationSyntax& c) {
     }
 
     emitToken(c.semi);
-    visitMembers(c.items, c.endClass, c.endBlockName);
+    visitMembers(c.items, c.endClass, c.endBlockName, true);
 }
 
 void FormatPrinter::handle(const ConstraintBlockSyntax& b) {

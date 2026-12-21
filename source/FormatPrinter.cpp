@@ -4,6 +4,8 @@
 #include "FormatPrinter.h"
 #include "TokenHelper.h"
 
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -13,6 +15,8 @@
 #include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/syntax/SyntaxTree.h>
+#include <slang/text/SourceManager.h>
+#include <slang/util/BumpAllocator.h>
 #include <slang/util/Util.h>
 
 using namespace slang;
@@ -21,6 +25,10 @@ using namespace slang::parsing;
 using namespace slang::syntax;
 
 namespace {
+
+bool isOpenDelimiter(char ch) {
+    return ch == '(' || ch == '[' || ch == '{';
+}
 
 bool matchesPragma(std::string_view text, std::string_view pragma) {
     auto trim = [](std::string_view s) {
@@ -114,6 +122,14 @@ void FormatPrinter::emitDeferredSpaces() {
     }
 }
 
+void FormatPrinter::markLineContent() {
+    if (atLineStart) {
+        lineDepth = depth;
+    }
+
+    atLineStart = false;
+}
+
 void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     auto* node = t.syntax();
     if (node == nullptr) {
@@ -121,7 +137,8 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     }
 
     if (node->kind == SyntaxKind::MacroUsage) {
-        skipExpandedToken = true;
+        emitMacroUsage(t);
+        return;
     }
 
     auto it = node->tokens_begin();
@@ -140,21 +157,13 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
     }
 
     emitRawText(first.rawText());
-    lineDepth = depth;
-    atLineStart = false;
+    markLineContent();
     it++;
 
     for (; it != end; ++it) {
         auto tok = *it;
         for (const auto& inner : tok.trivia()) {
-            if (inner.kind == TriviaKind::EndOfLine) {
-                emitTrivia(inner);
-            }
-            else if (inner.kind == TriviaKind::Whitespace) {
-                if (!formatEnabled || !atLineStart || depth == 0) {
-                    output += inner.getRawText();
-                }
-            }
+            emitDirectiveInnerTrivia(inner);
         }
 
         if (isBlockClose(tok.kind) && depth > 0) {
@@ -165,16 +174,101 @@ void FormatPrinter::emitDirectiveTrivia(const Trivia& t) {
             emitIndent();
         }
         emitRawText(tok.rawText());
-        lineDepth = depth;
-        atLineStart = false;
+        markLineContent();
 
         if (isBlockOpen(tok.kind)) {
             depth++;
         }
     }
 
-    lineDepth = depth;
-    atLineStart = false;
+    markLineContent();
+}
+
+void FormatPrinter::emitDirectiveInnerTrivia(const Trivia& t) {
+    switch (t.kind) {
+        case TriviaKind::EndOfLine:
+            // A newline escaped by a line comment continues the line, as a line continuation does,
+            // so the next line keeps its indentation.
+            if (std::exchange(commentEscapesNewline, false)) {
+                emitRawText(t.getRawText());
+            }
+            else {
+                emitTrivia(t);
+            }
+            break;
+        case TriviaKind::Whitespace:
+            if (!formatEnabled || !atLineStart || depth == 0) {
+                output += t.getRawText();
+            }
+            break;
+        case TriviaKind::BlockComment:
+        case TriviaKind::LineComment:
+            commentEscapesNewline = t.kind == TriviaKind::LineComment &&
+                                    t.getRawText().ends_with('\\');
+            if (formatEnabled && atLineStart && depth > 0) {
+                emitIndent();
+            }
+            if (t.kind == TriviaKind::LineComment && formatEnabled) {
+                padBeforeMacroBodyComment();
+            }
+            output += t.getRawText();
+            markLineContent();
+            break;
+        default:
+            break;
+    }
+}
+
+void FormatPrinter::padBeforeMacroBodyComment() {
+    const auto content = output.find_last_not_of(" \t");
+    if (content == std::string::npos || output[content] == '\n') {
+        return;
+    }
+
+    output.resize(content + 1);
+    padBeforeTrailingComment(output.size());
+}
+
+void FormatPrinter::emitMacroUsage(const Trivia& t) {
+    auto it = t.syntax()->tokens_begin();
+    auto end = t.syntax()->tokens_end();
+    if (it == end) {
+        return;
+    }
+
+    // The usage is printed as written, including the arguments; the trivia of its first token is
+    // the source trivia before the usage.
+    auto first = *it;
+    std::string text{first.rawText()};
+    for (it++; it != end; ++it) {
+        for (const auto& inner : (*it).trivia()) {
+            text += inner.getRawText();
+        }
+        text += (*it).rawText();
+    }
+
+    auto stored = alloc.copyFrom(std::span<const char>{text});
+    emitToken(Token{alloc, TokenKind::Identifier, first.trivia(),
+                    std::string_view{stored.data(), stored.size()}, first.location()});
+}
+
+bool FormatPrinter::isExpanded(Token tok) const {
+    return sourceManager != nullptr && sourceManager->isMacroLoc(tok.location());
+}
+
+void FormatPrinter::emitExpandedToken(Token tok) {
+    // The other trivia of an expanded token comes from the macro body.
+    for (const auto& t : tok.trivia()) {
+        if (t.kind == TriviaKind::Directive && t.syntax() != nullptr &&
+            t.syntax()->kind == SyntaxKind::MacroUsage) {
+            emitMacroUsage(t);
+        }
+    }
+
+    // State set for this token (e.g. the operator flag) must not apply to the next printed token.
+    triviaSkip = 0;
+    beforeOperator = false;
+    inExpansion = true;
 }
 
 void FormatPrinter::emitEndTokenTrivia(Token tok) {
@@ -208,11 +302,20 @@ size_t FormatPrinter::indentWidth() const {
     if (portItemNextIndent) {
         return ((depth - 1) * style.IndentWidth) + style.ParameterPortListIndentWidth;
     }
+    if (bracketIndent) {
+        return *bracketIndent + (nextIsPrimary ? 0 : style.ContinuationIndentWidth);
+    }
     size_t w = static_cast<size_t>(depth) * style.IndentWidth;
     if (!nextIsPrimary) {
         w += style.ContinuationIndentWidth;
     }
     return w;
+}
+
+size_t FormatPrinter::currentLineIndent() const {
+    const auto line = std::string_view{output}.substr(lineStart);
+    const auto pos = line.find_first_not_of(' ');
+    return pos == std::string_view::npos ? line.size() : pos;
 }
 
 void FormatPrinter::emitIndent() {
@@ -235,6 +338,7 @@ size_t FormatPrinter::emitLeadingTrailingComment(Token tok) {
 }
 
 void FormatPrinter::emitRawText(std::string_view raw) {
+    resolvePendingBlockComment(false);
     output += raw;
     for (auto ch : raw) {
         if (ch == '\n') {
@@ -244,6 +348,8 @@ void FormatPrinter::emitRawText(std::string_view raw) {
 }
 
 void FormatPrinter::emitSeparator(Token tok) {
+    // A suppression applies to the next token only, even when it is already separated.
+    const bool suppress = std::exchange(suppressSeparator, false);
     if (!formatEnabled || atLineStart || after.integerBase) {
         return;
     }
@@ -257,8 +363,7 @@ void FormatPrinter::emitSeparator(Token tok) {
         return;
     }
 
-    if (suppressSeparator) {
-        suppressSeparator = false;
+    if (suppress) {
         if (needsSeparator(output.back(), raw.front())) {
             output += ' ';
         }
@@ -275,11 +380,24 @@ void FormatPrinter::emitToken(Token tok) {
         return;
     }
 
+    if (isExpanded(tok)) {
+        emitExpandedToken(tok);
+        return;
+    }
+
+    inExpansion = false;
+
+    // Leading trivia (e.g. a line break before an operator) must not drop the operator flag, which
+    // controls the space after the operator.
+    const auto isOperator = beforeOperator;
     auto trivia = tok.trivia();
     for (size_t i = triviaSkip; i < trivia.size(); i++) {
         emitTrivia(trivia[i]);
     }
     triviaSkip = 0;
+    beforeOperator = isOperator && formatEnabled;
+
+    resolvePendingBlockComment(tok.kind == TokenKind::EndOfFile);
 
     if (!atLineStart) {
         emitDeferredSpaces();
@@ -302,7 +420,7 @@ void FormatPrinter::emitToken(Token tok) {
         atLineStart = false;
     }
 
-    if (formatEnabled && !atLineStart && needsStripBefore(tok.kind)) {
+    if (formatEnabled && !wasLineStart && needsStripBefore(tok.kind)) {
         stripTrailingSpaces();
     }
 
@@ -314,7 +432,7 @@ void FormatPrinter::emitToken(Token tok) {
         normalizeBeforeClose(tok.kind);
     }
 
-    if (formatEnabled && !atLineStart && beforeOperator) {
+    if (formatEnabled && !wasLineStart && beforeOperator) {
         stripTrailingSpaces();
         if (shouldSpaceAroundOperator()) {
             output += ' ';
@@ -327,17 +445,26 @@ void FormatPrinter::emitToken(Token tok) {
     }
     skipSpacingCapture = false;
 
-    if (skipExpandedToken) {
-        skipExpandedToken = false;
+    keepTokensApart(raw, wasLineStart);
+    output += raw;
+    if (wasLineStart) {
+        lineDepth = depth;
     }
-    else {
-        output += raw;
-    }
-    lineDepth = depth;
+
     nextIsPrimary = false;
     emptyLineCount = 0;
+    lastTokenIsBasedValue = after.integerBase;
     updateAfterTokenFlags(tok);
     lastTokenKind = tok.kind;
+    lastTokenText = raw;
+}
+
+void FormatPrinter::keepTokensApart(std::string_view raw, bool wasLineStart) {
+    // Removing spaces (e.g. around operators) must not join tokens into different ones.
+    if (formatEnabled && !wasLineStart && output.ends_with(lastTokenText) &&
+        needsSpaceToKeepTokens(lastTokenText, lastTokenIsBasedValue, raw)) {
+        output += ' ';
+    }
 }
 
 void FormatPrinter::emitTrivia(const Trivia& t) {
@@ -361,6 +488,7 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
         }
         else {
             emptyLineCount = 0;
+            resolvePendingBlockComment(true);
             stripTrailingSpaces();
             output += '\n';
             finalizeLine();
@@ -391,9 +519,10 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
 
         if (atLineStart) {
             currentLineMeta.kind = LineMetadata::Kind::Comment;
+            lineStartBlockComment = t.kind == TriviaKind::BlockComment;
         }
         else {
-            padBeforeTrailingComment();
+            spaceBeforeComment(t.kind);
         }
 
         // Indent while still in the current format state (before toggling).
@@ -401,19 +530,81 @@ void FormatPrinter::emitTrivia(const Trivia& t) {
             output.append(indentWidth(), ' ');
         }
         output += raw;
-        lineDepth = depth;
-        atLineStart = false; // just emitted text on this line
+        markLineContent();
 
         formatEnabled = isOn || (formatEnabled && !isOff);
         return;
     }
 
-    if (t.kind == TriviaKind::Directive) {
-        emitDirectiveTrivia(t);
-        return;
+    switch (t.kind) {
+        case TriviaKind::Directive:
+            emitDirectiveTrivia(t);
+            break;
+        case TriviaKind::SkippedSyntax:
+        case TriviaKind::SkippedTokens:
+            emitSkippedTrivia(t);
+            break;
+        default:
+            output += raw;
+            break;
+    }
+}
+
+void FormatPrinter::emitSkippedTrivia(const Trivia& t) {
+    // Skipped source is emitted like a format-off region so that none of it is lost. When the
+    // printer has already started a new line, the source line break and indentation before the
+    // skipped source are replaced by the printer's indentation so that repeated runs are stable.
+    const auto saved = formatEnabled;
+    auto reindent = formatEnabled && atLineStart;
+    if (formatEnabled) {
+        // Spaces the printer added for the preceding token are replaced by the source whitespace.
+        stripTrailingSpaces();
     }
 
-    output += raw;
+    formatEnabled = false;
+    if (t.kind == TriviaKind::SkippedTokens) {
+        for (const auto tok : t.getSkippedTokens()) {
+            emitVerbatim(tok, reindent);
+        }
+    }
+    else if (const auto* node = t.syntax(); node != nullptr) {
+        emitVerbatim(*node, reindent);
+    }
+    formatEnabled = saved;
+}
+
+void FormatPrinter::emitVerbatim(const SyntaxNode& node, bool& reindent) {
+    for (size_t i = 0; i < node.getChildCount(); i++) {
+        if (const auto* child = node.childNode(i); child != nullptr) {
+            emitVerbatim(*child, reindent);
+        }
+        else if (const auto tok = node.childToken(i)) {
+            emitVerbatim(tok, reindent);
+        }
+    }
+}
+
+void FormatPrinter::emitVerbatim(Token tok, bool& reindent) {
+    const auto indent = [&] {
+        if (reindent) {
+            emitIndent();
+            reindent = false;
+        }
+    };
+
+    for (const auto& trivia : tok.trivia()) {
+        if (reindent &&
+            (trivia.kind == TriviaKind::Whitespace || trivia.kind == TriviaKind::EndOfLine)) {
+            continue;
+        }
+
+        indent();
+        emitTrivia(trivia);
+    }
+
+    indent();
+    output += tok.rawText();
+    atLineStart = false;
 }
 
 void FormatPrinter::ensureSingleSpace() {
@@ -439,6 +630,12 @@ void FormatPrinter::finalizeLine() {
 }
 
 void FormatPrinter::forceNewline() {
+    // The layout of an expansion is not printed, so no line break is inserted inside it.
+    if (inExpansion) {
+        return;
+    }
+
+    resolvePendingBlockComment(true);
     while (!output.empty() && output.back() == ' ') {
         output.pop_back();
     }
@@ -446,6 +643,28 @@ void FormatPrinter::forceNewline() {
     finalizeLine();
     lineStart = output.size();
     atLineStart = true;
+}
+
+void FormatPrinter::breakBeforeOneStatementPerLine(Token tok) {
+    if (style.OneStatementPerLine) {
+        breakBefore(tok);
+    }
+}
+
+void FormatPrinter::breakBefore(Token tok) {
+    if (!formatEnabled || atLineStart || !tok || tok.isMissing() || hasLeadingNewline(tok)) {
+        return;
+    }
+
+    // Comments before the token stay on the current line as trailing comments.
+    if (hasLeadingComment(tok)) {
+        for (const auto& t : tok.trivia()) {
+            emitTrivia(t);
+        }
+        triviaSkip = tok.trivia().size();
+    }
+
+    forceNewline();
 }
 
 bool FormatPrinter::inDimension() const {
@@ -503,7 +722,9 @@ void FormatPrinter::normalizeBeforeOpen(TokenKind kind) {
     }
 
     if (kind == TokenKind::OpenBracket && !output.empty() && output.back() != ' ') {
-        if ((inPackedDimension && style.SpaceBeforeBrackets.PackedDimensions) ||
+        // The spacing after an opening delimiter is controlled by the options of that delimiter.
+        if ((inPackedDimension && style.SpaceBeforeBrackets.PackedDimensions &&
+             !isOpenDelimiter(output.back())) ||
             (inUnpackedDimension && style.SpaceBeforeBrackets.UnpackedDimensions)) {
             output += ' ';
         }
@@ -532,26 +753,67 @@ bool FormatPrinter::outputHasBlankLine() const {
            output[output.size() - 2] == '\n';
 }
 
-void FormatPrinter::padBeforeTrailingComment() {
-    if (!formatEnabled) {
-        return;
-    }
+void FormatPrinter::padBeforeTrailingComment(size_t pos) {
     size_t existingSpaces = 0;
-    for (auto it = output.rbegin(); it != output.rend() && *it == ' '; ++it) {
+    while (existingSpaces < pos && output[pos - existingSpaces - 1] == ' ') {
         existingSpaces++;
     }
     if (existingSpaces < style.SpacesBeforeTrailingComments) {
-        output.append(style.SpacesBeforeTrailingComments - existingSpaces, ' ');
+        output.insert(pos, style.SpacesBeforeTrailingComments - existingSpaces, ' ');
     }
 }
 
+void FormatPrinter::resolvePendingBlockComment(bool lineEnds) {
+    // A block comment that starts the line is separated from code that follows it by a single
+    // space.
+    if (std::exchange(lineStartBlockComment, false) && !lineEnds && formatEnabled &&
+        output.back() != ' ') {
+        output += ' ';
+    }
+
+    const auto pos = std::exchange(pendingBlockComment, std::string::npos);
+    if (pos == std::string::npos) {
+        return;
+    }
+
+    if (lineEnds) {
+        padBeforeTrailingComment(pos);
+    }
+    else if (formatEnabled && !atLineStart && output.back() != ' ') {
+        output += ' ';
+    }
+}
+
+void FormatPrinter::spaceBeforeComment(TriviaKind kind) {
+    if (!formatEnabled) {
+        return;
+    }
+
+    if (kind == TriviaKind::LineComment) {
+        pendingBlockComment = std::string::npos;
+        padBeforeTrailingComment(output.size());
+        return;
+    }
+
+    // A block comment is trailing only if the line ends after it; until then, it is separated by a
+    // single space.
+    if (!output.empty() && output.back() != ' ' && !isOpenDelimiter(output.back())) {
+        output += ' ';
+    }
+    pendingBlockComment = output.size();
+}
+
 FormatPrinter::Result FormatPrinter::print(const SyntaxTree& tree) {
+    sourceManager = &tree.sourceManager();
     tree.root().visit(*this);
 
     // The EndOfFile token is not part of the visited subtree when tree.root()
     // returns a member node (e.g. ModuleDeclarationSyntax). Emit its
     // leading trivia, which carries the final newlines from the source.
     if (tree.root().kind != SyntaxKind::CompilationUnit) {
+        // As after the members of a compilation unit, comments before the end of the file start at
+        // the top level.
+        nextIsPrimary = true;
         emitToken(tree.getMetadata().eofToken);
     }
     return {.output = std::move(output), .lineMetadata = std::move(lineMetadata)};

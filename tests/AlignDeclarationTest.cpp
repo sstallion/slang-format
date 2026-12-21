@@ -275,6 +275,31 @@ TEST(AlignConsecutiveDeclarations, FormatOff) {
     // clang-format on
 }
 
+TEST(AlignConsecutiveDeclarations, PackedDimensionPaddingIgnored) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutiveDeclarations.MaxPadding = 2;
+    style.AlignConsecutivePackedDimensions = {};
+    style.AlignConsecutivePackedDimensions.Enabled = true;
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          logic [15:0] a;
+          int b;
+          input wire [7:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          logic      [15:0] a;
+          int               b;
+          input wire [7:0]  c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
 TEST(AlignConsecutiveDeclarations, ParameterDeclarations) {
     auto style = getDefaultStyle();
     style.AlignConsecutiveDeclarations = {};
@@ -400,6 +425,52 @@ TEST(AlignConsecutiveDeclarations, StatementBreaksGroup) {
           assign x = 1;
           logic [15:0] c;
           logic        d;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignConsecutiveDeclarations, UserDefinedTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutivePackedDimensions = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          t a;
+          pkg::t [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          t            a;
+          pkg::t [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"));
+    // clang-format on
+}
+
+TEST(AlignConsecutiveDeclarations, VarAndNetTypes) {
+    auto style = getDefaultStyle();
+    style.AlignConsecutiveDeclarations = {};
+    style.AlignConsecutiveDeclarations.Enabled = true;
+    style.AlignConsecutivePackedDimensions = {};
+
+    // clang-format off
+    EXPECT_EQ(reformat(dedent(R"(
+        module foo;
+          var logic a;
+          wire logic [3:0] b;
+          logic [15:0] c;
+        endmodule
+    )"), style), dedent(R"(
+        module foo;
+          var logic        a;
+          wire logic [3:0] b;
+          logic [15:0]     c;
         endmodule
     )"));
     // clang-format on

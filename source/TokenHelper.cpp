@@ -4,10 +4,14 @@
 #include "TokenHelper.h"
 
 #include <algorithm>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <slang/parsing/LexerFacts.h>
 #include <slang/parsing/Token.h>
 #include <slang/parsing/TokenKind.h>
+#include <slang/syntax/SyntaxKind.h>
 #include <slang/syntax/SyntaxNode.h>
 #include <slang/text/CharInfo.h>
 #include <slang/util/Util.h>
@@ -23,6 +27,21 @@ bool isIdentChar(char c) {
     return isValidCIdChar(c) || c == '$';
 }
 
+/// Returns the texts of the punctuation tokens, including the openings of comments.
+const std::vector<std::string_view>& punctuationTexts() {
+    static const auto texts = [] {
+        std::vector<std::string_view> result{"/*", "//"};
+        for (const auto kind : TokenKind_traits::values) {
+            const auto text = LexerFacts::getTokenKindText(kind);
+            if (!text.empty() && !LexerFacts::isKeyword(kind) && !isIdentChar(text.front())) {
+                result.push_back(text);
+            }
+        }
+        return result;
+    }();
+    return texts;
+}
+
 } // namespace
 
 namespace slang::format {
@@ -32,8 +51,15 @@ bool hasLeadingNewline(Token tok) {
         return false;
     }
 
-    return std::ranges::any_of(tok.trivia(),
-                               [](const auto& t) { return t.kind == TriviaKind::EndOfLine; });
+    // The source trivia before a macro usage belongs to the first token of the usage.
+    return std::ranges::any_of(tok.trivia(), [](const auto& t) {
+        if (t.kind == TriviaKind::Directive && t.syntax() != nullptr &&
+            t.syntax()->kind == SyntaxKind::MacroUsage) {
+            return hasLeadingNewline(t.syntax()->getFirstToken());
+        }
+
+        return t.kind == TriviaKind::EndOfLine;
+    });
 }
 
 bool hasLeadingComment(Token tok) {
@@ -97,7 +123,33 @@ size_t leadingWhitespaceLength(Token tok) {
 }
 
 bool needsSeparator(char last, char next) {
-    return isIdentChar(last) && isIdentChar(next);
+    // A macro usage (e.g. `WIDTH) starts with a backtick, and an escaped identifier with a
+    // backslash.
+    return isIdentChar(last) && (isIdentChar(next) || next == '`' || next == '\\');
+}
+
+bool needsSpaceToKeepTokens(std::string_view prev, bool prevIsBasedValue, std::string_view next) {
+    if (prev.empty() || next.empty()) {
+        return false;
+    }
+
+    // An escaped identifier ends at the first whitespace.
+    if (prev.front() == '\\') {
+        return true;
+    }
+
+    // A question mark is a Z digit of a based literal.
+    if (prevIsBasedValue && next.front() == '?') {
+        return true;
+    }
+
+    // The lexer takes the longest punctuation token, so a longer one starting with @p prev must not
+    // be a prefix of both texts joined.
+    std::string joined{prev};
+    joined += next;
+    return std::ranges::any_of(punctuationTexts(), [&](std::string_view text) {
+        return text.size() > prev.size() && joined.starts_with(text);
+    });
 }
 
 bool needsSpaceBetween(TokenKind prev, TokenKind curr) {

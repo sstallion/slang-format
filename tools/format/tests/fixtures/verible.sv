@@ -29,7 +29,7 @@ timeprecision 1ps;
 
   parameter int unsigned DEFAULT_WIDTH    =   32;
 	localparam int unsigned ADDR_W = 12;
-	localparam bit [7:0] MAGIC = 8'hA5;
+	localparam logic [7:0] MAGIC = 8'hA5;
   localparam string BANNER     =    "tort";
 
          typedef enum logic [2:0] {
